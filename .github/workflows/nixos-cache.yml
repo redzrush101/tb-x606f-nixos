@@ -6,7 +6,7 @@ on:
       - 'flake.nix'
       - 'flake.lock'
       - 'nix/source-kernel.nix'
-      - 'nix/tb-kernel.config'
+      - 'nix/tb-kernel.fragment'
       - 'nix/kernel-*.patch'
       - 'nix/mesa.nix'
       - '.github/workflows/nixos-cache.yml'
