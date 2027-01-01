@@ -1,0 +1,2462 @@
+diff --git a/Documentation/devicetree/bindings/serial/mediatek,mt6765-btif.yaml b/Documentation/devicetree/bindings/serial/mediatek,mt6765-btif.yaml
+index 9045107e6..7e186b60e 100644
+--- a/Documentation/devicetree/bindings/serial/mediatek,mt6765-btif.yaml
++++ b/Documentation/devicetree/bindings/serial/mediatek,mt6765-btif.yaml
+@@ -54,6 +54,18 @@ properties:
+     $ref: /schemas/types.yaml#/definitions/uint32
+     description: Transmit FIFO threshold.
+ 
++  bluetooth:
++    type: object
++    additionalProperties: false
++    properties:
++      compatible:
++        const: mediatek,mt6765-stp-btif
++      current-speed:
++        $ref: /schemas/types.yaml#/definitions/uint32
++        description: BTIF serial baud rate in bits per second.
++    required:
++      - compatible
++
+ required:
+   - compatible
+   - reg
+diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,stp-hub.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,stp-hub.yaml
+new file mode 100644
+index 000000000..b06f8ee90
+--- /dev/null
++++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,stp-hub.yaml
+@@ -0,0 +1,59 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/soc/mediatek/mediatek,stp-hub.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: MediaTek Serial Transport Protocol channel hub
++
++maintainers:
++  - Yassin D. <yassinrsocial@proton.me>
++
++description: |
++  Describes the functions carried over an STP transport. Children are
++  addressed by their STP channel number, not by a physical bus address.
++
++properties:
++  compatible:
++    const: stp-hub
++
++  stp-host:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description: STP transport controller.
++
++  depends-on:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description: CONSYS device that must be powered before this hub opens.
++
++  '#address-cells':
++    const: 1
++
++  '#size-cells':
++    const: 0
++
++patternProperties:
++  '^.+@[0-9a-f]+$':
++    type: object
++    additionalProperties: false
++    properties:
++      compatible:
++        enum:
++          - stp-client,bt
++          - stp-client,raw
++          - stp-client,wifi
++      reg:
++        maxItems: 1
++      consys:
++        $ref: /schemas/types.yaml#/definitions/phandle
++        description: CONSYS device checked by the Wi-Fi WMT control client.
++    required:
++      - compatible
++      - reg
++
++required:
++  - compatible
++  - stp-host
++  - '#address-cells'
++  - '#size-cells'
++
++additionalProperties: false
+diff --git a/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts b/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts
+index c4469d898..de368151c 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts
+@@ -365,7 +365,6 @@ afe: afe@11220000 {
+ 		status = "okay";
+ 	};
+ 
+-
+ 	aliases {
+ 		mmc0 = &mmc0;
+ 		mmc1 = &mmc1;
+@@ -833,6 +832,19 @@ sound: sound {
+ 		status = "okay";
+ 	};
+ 
++	stp-hub-bt {
++		compatible = "stp-hub";
++		stp-host = <&btif_stp>;
++		depends-on = <&tb_consys>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		bluetooth@0 {
++			compatible = "stp-client,bt";
++			reg = <0>;
++		};
++	};
++
+ 	gpio-keys {
+ 		compatible = "gpio-keys";
+ 		pinctrl-names = "default";
+@@ -876,6 +888,11 @@ &audio {
+ 
+ &tb_btif {
+ 	status = "okay";
++
++	btif_stp: bluetooth {
++		compatible = "mediatek,mt6765-stp-btif";
++		current-speed = <115200>;
++	};
+ };
+ 
+ &camsv1 {
+@@ -949,7 +966,7 @@ &tb_consys {
+ 	vcn28-supply = <&mt6357_vcn28_reg>;
+ 	vcn33-bt-supply = <&mt6357_vcn33_bt_reg>;
+ 	vcn33-wifi-supply = <&mt6357_vcn33_wifi_reg>;
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &cpu0 {
+@@ -1521,7 +1538,8 @@ pins-row {
+ 		pins-col {
+ 			pinmux = <PINMUX_GPIO93__FUNC_KPCOL0>,
+ 				 <PINMUX_GPIO94__FUNC_KPCOL1>;
+-			bias-pull-up;
++			/* A PUPD/R1/R0 pad: a plain bias-pull-up misses it. */
++			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+ 			input-enable;
+ 		};
+ 	};
+@@ -2381,11 +2399,35 @@ &wdma0 {
+ 	status = "disabled";
+ };
+ 
+-&u2phy {
+-	reg = <0 0x11cc0e00 0 0x200>;
++/delete-node/ &u2phy;
++
++&{/soc} {
++	t-phy@11cc0e00 {
++		compatible = "mediatek,mt6765-tphy", "mediatek,generic-tphy-v1";
++		reg = <0 0x11cc0e00 0 0x200>;
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		tb_u2port: usb-phy@11cc0800 {
++			reg = <0 0x11cc0800 0 0x100>;
++			clocks = <&apmixed CLK_APMIXED_SSUSB26M>,
++				 <&topckgen CLK_TOP_USB20_48M_EN>;
++			clock-names = "ref", "da_ref";
++			#phy-cells = <1>;
++		};
++	};
++};
++
++&usb2 {
++	phys = <&tb_u2port PHY_TYPE_USB2>;
+ };
+ 
+-&u2port {
+-	clocks = <&apmixed CLK_APMIXED_SSUSB26M>,
+-		 <&topckgen CLK_TOP_USB20_48M_EN>;
++/*
++ * vcodecsys gates are inside this domain and depend on runtime PM.
++ * Use the external selector for the domain's noirq power transitions.
++ */
++&vcodec_pd {
++	clocks = <&topckgen CLK_TOP_MM_SEL>;
++	clock-names = "mm";
+ };
+diff --git a/arch/arm64/boot/dts/mediatek/mt6765.dtsi b/arch/arm64/boot/dts/mediatek/mt6765.dtsi
+index a05a05dd2..fc26f02a8 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6765.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6765.dtsi
+@@ -434,7 +434,7 @@ power-domain@MT6765_POWER_DOMAIN_CAM {
+ 						clock-names = "cam-0", "cam-1", "cam-2", "cam-3", "cam-4";
+ 					};
+ 
+-					power-domain@MT6765_POWER_DOMAIN_VCODEC {
++					vcodec_pd: power-domain@MT6765_POWER_DOMAIN_VCODEC {
+ 						reg = <MT6765_POWER_DOMAIN_VCODEC>;
+ 
+ 						clocks = <&vcodecsys CLK_VENC_SET1_VENC>,
+diff --git a/drivers/gpu/drm/imagination/pvr_context.c b/drivers/gpu/drm/imagination/pvr_context.c
+index 9b1144afb..43fd13a29 100644
+--- a/drivers/gpu/drm/imagination/pvr_context.c
++++ b/drivers/gpu/drm/imagination/pvr_context.c
+@@ -422,12 +422,17 @@ pvr_context_put(struct pvr_context *ctx)
+ int
+ pvr_context_destroy(struct pvr_file *pvr_file, u32 handle)
+ {
+-	struct pvr_context *ctx = xa_erase(&pvr_file->ctx_handles, handle);
++	struct pvr_context *ctx;
++
++	/* Drain submitters that could still use the scheduler entities. */
++	down_write(&pvr_file->ctx_submit_sem);
++	ctx = xa_erase(&pvr_file->ctx_handles, handle);
++	up_write(&pvr_file->ctx_submit_sem);
+ 
+ 	if (!ctx)
+ 		return -EINVAL;
+ 
+-	/* Make sure nothing can be queued to the queues after that point. */
++	/* New submissions can no longer look up this context. */
+ 	pvr_context_kill_queues(ctx);
+ 
+ 	/* Release the reference held by the handle set. */
+diff --git a/drivers/gpu/drm/imagination/pvr_debugfs.c b/drivers/gpu/drm/imagination/pvr_debugfs.c
+index ebdb05de4..4f95efe43 100644
+--- a/drivers/gpu/drm/imagination/pvr_debugfs.c
++++ b/drivers/gpu/drm/imagination/pvr_debugfs.c
+@@ -4,20 +4,305 @@
+ #include "pvr_debugfs.h"
+ 
+ #include "pvr_device.h"
++#include "pvr_fw.h"
++#include "pvr_fw_info.h"
+ #include "pvr_fw_trace.h"
++#include "pvr_rogue_cr_defs.h"
++#include "pvr_rogue_fwif.h"
+ 
++#include <linux/capability.h>
+ #include <linux/dcache.h>
+ #include <linux/debugfs.h>
+ #include <linux/err.h>
++#include <linux/fs.h>
++#include <linux/ioport.h>
+ #include <linux/kernel.h>
++#include <linux/ktime.h>
++#include <linux/module.h>
++#include <linux/pm_runtime.h>
+ #include <linux/types.h>
+ 
+ #include <drm/drm_device.h>
++#include <drm/drm_drv.h>
+ #include <drm/drm_file.h>
+ #include <drm/drm_print.h>
+ 
++#if IS_ENABLED(CONFIG_PM_DEVFREQ)
++#define PVR_PERF_RECORD_SIZE 256
++
++struct pvr_perf_record {
++	struct mutex lock;
++	char buf[PVR_PERF_RECORD_SIZE];
++	size_t len;
++	struct pvr_device *pvr_dev;
++	bool slc;
++	bool sampled;
++};
++
++struct pvr_perf_sample {
++	u32 epoch;
++	u64 ns0;
++	u64 ns1;
++	u64 cr0;
++	u64 cr1;
++	u32 ta;
++	u32 d3;
++	u32 either;
++	u32 rd_stall;
++	u32 wr_stall;
++};
++
++static bool pvr_perf_timer_valid(u64 timer)
++{
++	return ((timer >> 63) & 1) == ((timer >> 31) & 1);
++}
++
++static int pvr_perf_read_regs(struct pvr_device *pvr_dev, bool slc,
++			      struct pvr_perf_sample *sample)
++{
++	for (int attempt = 0; attempt < 2; attempt++) {
++		sample->ns0 = ktime_get_ns();
++		sample->cr0 = pvr_cr_read64(pvr_dev, ROGUE_CR_TIMER);
++		sample->ta = pvr_cr_read32(pvr_dev, ROGUE_CR_PERF_TA_CYCLE);
++		sample->d3 = pvr_cr_read32(pvr_dev, ROGUE_CR_PERF_3D_CYCLE);
++		sample->either = pvr_cr_read32(pvr_dev,
++					       ROGUE_CR_PERF_TA_OR_3D_CYCLE);
++		if (slc) {
++			sample->rd_stall =
++				pvr_cr_read32(pvr_dev,
++					      ROGUE_CR_PERF_SLC0_READ_STALL);
++			sample->wr_stall =
++				pvr_cr_read32(pvr_dev,
++					      ROGUE_CR_PERF_SLC0_WRITE_STALL);
++		}
++		sample->cr1 = pvr_cr_read64(pvr_dev, ROGUE_CR_TIMER);
++		sample->ns1 = ktime_get_ns();
++
++		if (pvr_perf_timer_valid(sample->cr0) &&
++		    pvr_perf_timer_valid(sample->cr1)) {
++			sample->cr0 &= ~ROGUE_CR_TIMER_VALUE_CLRMSK;
++			sample->cr1 &= ~ROGUE_CR_TIMER_VALUE_CLRMSK;
++			return 0;
++		}
++	}
++
++	return -EIO;
++}
++
++static int pvr_perf_snapshot(struct pvr_device *pvr_dev, bool slc, char *buf,
++			     size_t size, size_t *len)
++{
++	struct drm_device *drm_dev = from_pvr_device(pvr_dev);
++	struct device *dev = drm_dev->dev;
++	struct pvr_perf_sample sample = {};
++	int ret;
++	int idx;
++
++	if (!drm_dev_enter(drm_dev, &idx))
++		return -EIO;
++
++	if (!device_trylock(dev)) {
++		ret = -EAGAIN;
++		goto err_drm_dev_exit;
++	}
++
++	ret = pm_runtime_get_if_in_use(dev);
++	if (ret <= 0) {
++		ret = -EAGAIN;
++		goto err_device_unlock;
++	}
++
++	if (!down_read_trylock(&pvr_dev->reset_sem)) {
++		ret = -EAGAIN;
++		goto err_pm_runtime_put;
++	}
++
++	if (READ_ONCE(pvr_dev->lost)) {
++		ret = -EIO;
++		goto err_up_read;
++	}
++
++	if (!READ_ONCE(pvr_dev->fw_dev.initialised) ||
++	    !pvr_dev->fw_dev.fwif_sysdata ||
++	    READ_ONCE(pvr_dev->fw_dev.fwif_sysdata->pow_state) !=
++		    ROGUE_FWIF_POW_ON) {
++		ret = -EAGAIN;
++		goto err_up_read;
++	}
++
++	sample.epoch = READ_ONCE(pvr_dev->devfreq.fw_boot_id);
++	ret = pvr_perf_read_regs(pvr_dev, slc, &sample);
++
++err_up_read:
++	up_read(&pvr_dev->reset_sem);
++
++err_pm_runtime_put:
++	pm_runtime_put(dev);
++
++err_device_unlock:
++	device_unlock(dev);
++
++err_drm_dev_exit:
++	drm_dev_exit(idx);
++
++	if (ret)
++		return ret;
++
++	if (slc)
++		*len = scnprintf(buf, size,
++				 "v=1 epoch=%u ns0=%llu ns1=%llu cr0=%llu cr1=%llu ta=%u d3=%u either=%u rd_stall=%u wr_stall=%u\n",
++				 sample.epoch, sample.ns0, sample.ns1,
++				 sample.cr0, sample.cr1, sample.ta, sample.d3,
++				 sample.either, sample.rd_stall,
++				 sample.wr_stall);
++	else
++		*len = scnprintf(buf, size,
++				 "v=1 epoch=%u ns0=%llu ns1=%llu cr0=%llu cr1=%llu ta=%u d3=%u either=%u\n",
++				 sample.epoch, sample.ns0, sample.ns1,
++				 sample.cr0, sample.cr1, sample.ta, sample.d3,
++				 sample.either);
++
++	return 0;
++}
++
++static int pvr_perf_open(struct inode *inode, struct file *file, bool slc)
++{
++	struct pvr_perf_record *record;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++
++	record = kzalloc(sizeof(*record), GFP_KERNEL);
++	if (!record)
++		return -ENOMEM;
++
++	mutex_init(&record->lock);
++	record->pvr_dev = inode->i_private;
++	record->slc = slc;
++	file->private_data = record;
++
++	return 0;
++}
++
++static int pvr_perf_cycles_open(struct inode *inode, struct file *file)
++{
++	return pvr_perf_open(inode, file, false);
++}
++
++static int pvr_perf_slc_open(struct inode *inode, struct file *file)
++{
++	return pvr_perf_open(inode, file, true);
++}
++
++static ssize_t pvr_perf_file_read(struct file *file, char __user *buf,
++				  size_t count, loff_t *ppos)
++{
++	struct pvr_perf_record *record = file->private_data;
++	int err;
++
++	if (!capable(CAP_SYS_ADMIN))
++		return -EPERM;
++
++	if (!count)
++		return 0;
++
++	mutex_lock(&record->lock);
++	if (!record->sampled) {
++		err = pvr_perf_snapshot(record->pvr_dev, record->slc,
++					record->buf, sizeof(record->buf),
++					&record->len);
++		if (err) {
++			mutex_unlock(&record->lock);
++			return err;
++		}
++
++		record->sampled = true;
++	}
++	mutex_unlock(&record->lock);
++
++	return simple_read_from_buffer(buf, count, ppos, record->buf,
++				       record->len);
++}
++
++static int pvr_perf_file_release(struct inode *inode, struct file *file)
++{
++	kfree(file->private_data);
++
++	return 0;
++}
++
++static const struct file_operations pvr_perf_cycles_fops = {
++	.owner = THIS_MODULE,
++	.open = pvr_perf_cycles_open,
++	.read = pvr_perf_file_read,
++	.llseek = default_llseek,
++	.release = pvr_perf_file_release,
++};
++
++static const struct file_operations pvr_perf_slc_fops = {
++	.owner = THIS_MODULE,
++	.open = pvr_perf_slc_open,
++	.read = pvr_perf_file_read,
++	.llseek = default_llseek,
++	.release = pvr_perf_file_release,
++};
++
++static bool pvr_perf_supported(struct pvr_device *pvr_dev)
++{
++	const struct pvr_fw_info_header *header = pvr_dev->fw_dev.header;
++	resource_size_t regs_size;
++	u64 slc_banks;
++
++	if (pvr_dev->gpu_id.b != 22 || pvr_dev->gpu_id.v != 87 ||
++	    pvr_dev->gpu_id.n != 104 || pvr_dev->gpu_id.c != 18)
++		return false;
++
++	if (!header || header->info_version != PVR_FW_INFO_VERSION ||
++	    header->fw_version_major != 1 || header->fw_version_minor != 1 ||
++	    header->fw_version_build != 6976702)
++		return false;
++
++	if (!PVR_HAS_FEATURE(pvr_dev, perfbus))
++		return false;
++
++	if (PVR_FEATURE_VALUE(pvr_dev, slc_banks, &slc_banks) ||
++	    slc_banks != 1)
++		return false;
++
++	if (!pvr_dev->regs || !pvr_dev->regs_resource)
++		return false;
++
++	regs_size = resource_size(pvr_dev->regs_resource);
++	if (regs_size < ROGUE_CR_TIMER + sizeof(u64) ||
++	    regs_size < ROGUE_CR_PERF_SLC0_WRITE_STALL + sizeof(u32))
++		return false;
++
++	return true;
++}
++
++static void pvr_perf_debugfs_init(struct pvr_device *pvr_dev,
++				  struct dentry *dir)
++{
++	if (!pvr_perf_supported(pvr_dev)) {
++		debugfs_remove(dir);
++		return;
++	}
++
++	debugfs_create_file("cycles", 0400, dir, pvr_dev,
++			    &pvr_perf_cycles_fops);
++	debugfs_create_file("slc", 0400, dir, pvr_dev, &pvr_perf_slc_fops);
++}
++#else
++static void pvr_perf_debugfs_init(struct pvr_device *pvr_dev,
++				  struct dentry *dir)
++{
++	debugfs_remove(dir);
++}
++#endif
++
+ static const struct pvr_debugfs_entry pvr_debugfs_entries[] = {
+ 	{"pvr_fw", pvr_fw_trace_debugfs_init},
++	{"pvr_perf", pvr_perf_debugfs_init},
+ };
+ 
+ void
+diff --git a/drivers/gpu/drm/imagination/pvr_device.h b/drivers/gpu/drm/imagination/pvr_device.h
+index de9375da7..b6d29e970 100644
+--- a/drivers/gpu/drm/imagination/pvr_device.h
++++ b/drivers/gpu/drm/imagination/pvr_device.h
+@@ -247,8 +247,13 @@ struct pvr_device {
+ 		/** @queues.idle: Idle queue list. */
+ 		struct list_head idle;
+ 
+-		/** @queues.lock: Lock protecting access to the active/idle
+-		 *  lists. */
++		/**
++		 * @queues.schedulers: All initialized queue schedulers. Modifying the
++		 * list requires both @reset_sem (read) and @queues.lock.
++		 */
++		struct list_head schedulers;
++
++		/** @queues.lock: Lock protecting access to the queue lists. */
+ 		struct mutex lock;
+ 	} queues;
+ 
+@@ -343,6 +348,9 @@ struct pvr_device {
+ 	 */
+ 	bool lost;
+ 
++	/** @unplug_work: Unregisters a lost DRM device outside its users. */
++	struct work_struct unplug_work;
++
+ 	/**
+ 	 * @reset_sem: Reset semaphore.
+ 	 *
+@@ -440,6 +448,9 @@ struct pvr_file {
+ 	 */
+ 	struct xarray ctx_handles;
+ 
++	/** @ctx_submit_sem: Serialize context handle removal with job submission. */
++	struct rw_semaphore ctx_submit_sem;
++
+ 	/**
+ 	 * @free_list_handles: Array of free lists belonging to this file. Array
+ 	 * members are of type "struct pvr_free_list *".
+diff --git a/drivers/gpu/drm/imagination/pvr_drv.c b/drivers/gpu/drm/imagination/pvr_drv.c
+index 936e78382..e2802c0bb 100644
+--- a/drivers/gpu/drm/imagination/pvr_drv.c
++++ b/drivers/gpu/drm/imagination/pvr_drv.c
+@@ -41,6 +41,7 @@
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_runtime.h>
++#include <linux/workqueue.h>
+ #include <linux/xarray.h>
+ 
+ /**
+@@ -1347,6 +1348,7 @@ pvr_drm_driver_open(struct drm_device *drm_dev, struct drm_file *file)
+ 	pvr_file->pvr_dev = pvr_dev;
+ 
+ 	INIT_LIST_HEAD(&pvr_file->contexts);
++	init_rwsem(&pvr_file->ctx_submit_sem);
+ 
+ 	xa_init_flags(&pvr_file->ctx_handles, XA_FLAGS_ALLOC1);
+ 	xa_init_flags(&pvr_file->free_list_handles, XA_FLAGS_ALLOC1);
+@@ -1542,6 +1544,10 @@ static void pvr_remove(struct platform_device *plat_dev)
+ 	struct drm_device *drm_dev = platform_get_drvdata(plat_dev);
+ 	struct pvr_device *pvr_dev = to_pvr_device(drm_dev);
+ 
++	/* Retire queued job releases while the firmware and job IDs are live. */
++	pvr_watchdog_fini(pvr_dev);
++	flush_workqueue(pvr_dev->sched_wq);
++
+ 	WARN_ON(!xa_empty(&pvr_dev->job_ids));
+ 	WARN_ON(!xa_empty(&pvr_dev->free_list_ids));
+ 
+@@ -1550,13 +1556,13 @@ static void pvr_remove(struct platform_device *plat_dev)
+ 
+ 	pvr_devfreq_fini(pvr_dev);
+ 
+-	/* Drain prior observers and prevent new idle checks before FW teardown. */
+-	pvr_watchdog_fini(pvr_dev);
++	/* Drain runtime PM observers before FW teardown. */
+ 	pm_runtime_barrier(drm_dev->dev);
+ 	pm_runtime_suspend(drm_dev->dev);
+ 
+ 	pvr_device_fini(pvr_dev);
+-	drm_dev_unplug(drm_dev);
++	if (!drm_dev_is_unplugged(drm_dev))
++		drm_dev_unplug(drm_dev);
+ 	pvr_queue_device_fini(pvr_dev);
+ 	pvr_context_device_fini(pvr_dev);
+ 	pvr_power_domains_fini(pvr_dev);
+diff --git a/drivers/gpu/drm/imagination/pvr_job.c b/drivers/gpu/drm/imagination/pvr_job.c
+index c321e473f..92531787c 100644
+--- a/drivers/gpu/drm/imagination/pvr_job.c
++++ b/drivers/gpu/drm/imagination/pvr_job.c
+@@ -23,10 +23,8 @@
+ #include <linux/types.h>
+ #include <uapi/drm/pvr_drm.h>
+ 
+-static void pvr_job_release(struct kref *kref)
++static void pvr_job_cleanup(struct pvr_job *job)
+ {
+-	struct pvr_job *job = container_of(kref, struct pvr_job, ref_count);
+-
+ 	xa_erase(&job->pvr_dev->job_ids, job->id);
+ 
+ 	pvr_hwrt_data_put(job->hwrt);
+@@ -43,6 +41,26 @@ static void pvr_job_release(struct kref *kref)
+ 	kfree(job);
+ }
+ 
++static void pvr_job_release_work(struct work_struct *work)
++{
++	struct pvr_job *job = container_of(work, struct pvr_job, release_work);
++
++	pvr_job_cleanup(job);
++}
++
++static void pvr_job_release(struct kref *kref)
++{
++	struct pvr_job *job = container_of(kref, struct pvr_job, ref_count);
++
++	/* Reset drains scheduler work with reset_sem held. The last HWRT or
++	 * context put can take reset_sem for firmware cleanup.
++	 */
++	if (job->submitted)
++		queue_work(job->pvr_dev->sched_wq, &job->release_work);
++	else
++		pvr_job_cleanup(job);
++}
++
+ /**
+  * pvr_job_account_engine_time() - Account a job's run time to its file
+  * @job: The job that finished or is being released.
+@@ -449,6 +467,7 @@ create_job(struct pvr_device *pvr_dev,
+ 		return ERR_PTR(-ENOMEM);
+ 
+ 	kref_init(&job->ref_count);
++	INIT_WORK(&job->release_work, pvr_job_release_work);
+ 	job->type = args->type;
+ 	job->pvr_dev = pvr_dev;
+ 
+@@ -760,10 +779,12 @@ pvr_submit_jobs(struct pvr_device *pvr_dev, struct pvr_file *pvr_file,
+ 		goto out_free;
+ 	}
+ 
++	/* A context reference pins the queues, but does not prevent entity teardown. */
++	down_read(&pvr_file->ctx_submit_sem);
+ 	err = pvr_job_data_init(pvr_dev, pvr_file, job_args, &args->jobs.count,
+ 				job_data);
+ 	if (err)
+-		goto out_free;
++		goto out_unlock_contexts;
+ 
+ 	jobs_alloced = args->jobs.count;
+ 
+@@ -807,6 +828,9 @@ pvr_submit_jobs(struct pvr_device *pvr_dev, struct pvr_file *pvr_file,
+ out_job_data_cleanup:
+ 	pvr_job_data_fini(job_data, jobs_alloced);
+ 
++out_unlock_contexts:
++	up_read(&pvr_file->ctx_submit_sem);
++
+ out_free:
+ 	kvfree(job_data);
+ 	kvfree(job_args);
+diff --git a/drivers/gpu/drm/imagination/pvr_job.h b/drivers/gpu/drm/imagination/pvr_job.h
+index 8bcac787a..8f8aeedad 100644
+--- a/drivers/gpu/drm/imagination/pvr_job.h
++++ b/drivers/gpu/drm/imagination/pvr_job.h
+@@ -9,6 +9,7 @@
+ #include <linux/kref.h>
+ #include <linux/ktime.h>
+ #include <linux/types.h>
++#include <linux/workqueue.h>
+ 
+ #include <drm/drm_gem.h>
+ #include <drm/gpu_scheduler.h>
+@@ -35,6 +36,9 @@ struct pvr_job {
+ 	/** @ref_count: Refcount for job. */
+ 	struct kref ref_count;
+ 
++	/** @release_work: Deferred destruction of a submitted job. */
++	struct work_struct release_work;
++
+ 	/** @type: Type of job. */
+ 	enum drm_pvr_job_type type;
+ 
+@@ -103,6 +107,9 @@ struct pvr_job {
+ 	 */
+ 	bool devfreq_busy;
+ 
++	/** @submitted: The job has been handed to the scheduler. */
++	bool submitted;
++
+ 	/**
+ 	 * @start_time: Time at which the job started executing on the GPU, or
+ 	 * zero if it has not started yet. Cleared once the execution time has
+diff --git a/drivers/gpu/drm/imagination/pvr_mmu.c b/drivers/gpu/drm/imagination/pvr_mmu.c
+index 05317fcc3..318b1f0cf 100644
+--- a/drivers/gpu/drm/imagination/pvr_mmu.c
++++ b/drivers/gpu/drm/imagination/pvr_mmu.c
+@@ -2294,11 +2294,7 @@ pvr_page_destroy(struct pvr_mmu_op_context *op_ctx)
+ 	pvr_mmu_op_context_require_sync(op_ctx, PVR_MMU_SYNC_LEVEL_0);
+ }
+ 
+-/**
+- * pvr_mmu_op_context_destroy() - Destroy an MMU op context.
+- * @op_ctx: Target MMU op context.
+- */
+-void pvr_mmu_op_context_destroy(struct pvr_mmu_op_context *op_ctx)
++static void pvr_mmu_op_context_fini(struct pvr_mmu_op_context *op_ctx)
+ {
+ 	const bool flush_caches =
+ 		op_ctx->sync_level_required != PVR_MMU_SYNC_LEVEL_NONE;
+@@ -2340,7 +2336,15 @@ void pvr_mmu_op_context_destroy(struct pvr_mmu_op_context *op_ctx)
+ 			op_ctx->unmap.l1_free_tables->next_free;
+ 		pvr_page_table_l1_free(tmp);
+ 	}
++}
+ 
++/**
++ * pvr_mmu_op_context_destroy() - Destroy an MMU op context.
++ * @op_ctx: Target MMU op context.
++ */
++void pvr_mmu_op_context_destroy(struct pvr_mmu_op_context *op_ctx)
++{
++	pvr_mmu_op_context_fini(op_ctx);
+ 	kfree(op_ctx);
+ }
+ 
+@@ -2502,6 +2506,21 @@ int pvr_mmu_unmap(struct pvr_mmu_op_context *op_ctx, u64 device_addr, u64 size)
+ 						  size >> PVR_DEVICE_PAGE_SHIFT);
+ }
+ 
++/* Unmap a whole mapping without allocating memory during VM teardown. */
++int pvr_mmu_unmap_range(struct pvr_mmu_context *ctx, u64 device_addr, u64 size)
++{
++	struct pvr_mmu_op_context op_ctx = {
++		.mmu_ctx = ctx,
++		.sync_level_required = PVR_MMU_SYNC_LEVEL_NONE,
++	};
++	int err;
++
++	err = pvr_mmu_unmap(&op_ctx, device_addr, size);
++	pvr_mmu_op_context_fini(&op_ctx);
++
++	return err;
++}
++
+ /**
+  * pvr_mmu_map_sgl() - Map part of a scatter-gather table entry to
+  * device-virtual memory.
+diff --git a/drivers/gpu/drm/imagination/pvr_mmu.h b/drivers/gpu/drm/imagination/pvr_mmu.h
+index 2c02d61ba..dc85c5ad1 100644
+--- a/drivers/gpu/drm/imagination/pvr_mmu.h
++++ b/drivers/gpu/drm/imagination/pvr_mmu.h
+@@ -104,5 +104,6 @@ pvr_mmu_op_context_create(struct pvr_mmu_context *ctx,
+ int pvr_mmu_map(struct pvr_mmu_op_context *op_ctx, u64 size, u64 flags,
+ 		u64 device_addr);
+ int pvr_mmu_unmap(struct pvr_mmu_op_context *op_ctx, u64 device_addr, u64 size);
++int pvr_mmu_unmap_range(struct pvr_mmu_context *ctx, u64 device_addr, u64 size);
+ 
+ #endif /* PVR_MMU_H */
+diff --git a/drivers/gpu/drm/imagination/pvr_power.c b/drivers/gpu/drm/imagination/pvr_power.c
+index a6f54e4a5..06760d776 100644
+--- a/drivers/gpu/drm/imagination/pvr_power.c
++++ b/drivers/gpu/drm/imagination/pvr_power.c
+@@ -33,19 +33,28 @@
+ /* Delay before retrying a runtime autosuspend request, in milliseconds. */
+ #define POWER_IDLE_RETRY_MS (100)
+ 
++static void pvr_device_unplug_work(struct work_struct *work)
++{
++	struct pvr_device *pvr_dev = container_of(work, struct pvr_device, unplug_work);
++
++	/* Let failed reset drop the writer before unplug waits for DRM users. */
++	down_read(&pvr_dev->reset_sem);
++	up_read(&pvr_dev->reset_sem);
++
++	drm_dev_unplug(from_pvr_device(pvr_dev));
++}
++
+ /**
+  * pvr_device_lost() - Mark GPU device as lost
+  * @pvr_dev: Target PowerVR device.
+  *
+- * This will cause the DRM device to be unplugged.
++ * Unplug asynchronously: callers may hold reset_sem or a DRM read section.
+  */
+ void
+ pvr_device_lost(struct pvr_device *pvr_dev)
+ {
+-	if (!pvr_dev->lost) {
+-		pvr_dev->lost = true;
+-		drm_dev_unplug(from_pvr_device(pvr_dev));
+-	}
++	if (!xchg(&pvr_dev->lost, true))
++		queue_work(pvr_dev->sched_wq, &pvr_dev->unplug_work);
+ }
+ 
+ static int
+@@ -251,7 +260,7 @@ pvr_watchdog_worker(struct work_struct *work)
+ static void pvr_power_idle_retry_worker(struct work_struct *work);
+ 
+ /**
+- * pvr_watchdog_init() - Initialise watchdog for device
++ * pvr_watchdog_init() - Initialise watchdog and recovery work
+  * @pvr_dev: Target PowerVR device.
+  *
+  * Returns:
+@@ -263,6 +272,7 @@ pvr_watchdog_init(struct pvr_device *pvr_dev)
+ {
+ 	INIT_DELAYED_WORK(&pvr_dev->watchdog.work, pvr_watchdog_worker);
+ 	INIT_DELAYED_WORK(&pvr_dev->idle_retry, pvr_power_idle_retry_worker);
++	INIT_WORK(&pvr_dev->unplug_work, pvr_device_unplug_work);
+ 
+ 	return 0;
+ }
+@@ -712,7 +722,7 @@ void pvr_power_idle_retry_unpause(struct pvr_device *pvr_dev)
+ }
+ 
+ /**
+- * pvr_watchdog_fini() - Shut down the watchdog and idle retry
++ * pvr_watchdog_fini() - Shut down the watchdog, idle retry, and unplug work
+  * @pvr_dev: Target PowerVR device.
+  */
+ void
+@@ -720,6 +730,7 @@ pvr_watchdog_fini(struct pvr_device *pvr_dev)
+ {
+ 	pvr_power_idle_retry_pause(pvr_dev);
+ 	disable_delayed_work_sync(&pvr_dev->watchdog.work);
++	disable_work_sync(&pvr_dev->unplug_work);
+ }
+ 
+ int pvr_power_domains_init(struct pvr_device *pvr_dev)
+diff --git a/drivers/gpu/drm/imagination/pvr_queue.c b/drivers/gpu/drm/imagination/pvr_queue.c
+index a14de68d0..c8141800f 100644
+--- a/drivers/gpu/drm/imagination/pvr_queue.c
++++ b/drivers/gpu/drm/imagination/pvr_queue.c
+@@ -469,14 +469,15 @@ pvr_queue_get_job_cccb_fence(struct pvr_queue *queue, struct pvr_job *job)
+ {
+ 	struct pvr_queue_fence *cccb_fence;
+ 	unsigned int native_deps_remaining;
++	struct dma_fence *fence = NULL;
++
++	mutex_lock(&queue->cccb_fence_ctx.job_lock);
+ 
+ 	/* If the fence is NULL, that means we already checked that we had
+ 	 * enough space in the cccb for our job.
+ 	 */
+ 	if (!job->cccb_fence)
+-		return NULL;
+-
+-	mutex_lock(&queue->cccb_fence_ctx.job_lock);
++		goto out_unlock;
+ 
+ 	/* Count remaining native dependencies and check if the job fits in the CCCB. */
+ 	native_deps_remaining = job_count_remaining_native_deps(job);
+@@ -499,10 +500,13 @@ pvr_queue_get_job_cccb_fence(struct pvr_queue *queue, struct pvr_job *job)
+ 	if (!WARN_ON(cccb_fence->queue))
+ 		pvr_queue_cccb_fence_init(job->cccb_fence, queue);
+ 
++	/* Completion can drop the job's fence reference once we unlock. */
++	fence = dma_fence_get(job->cccb_fence);
++
+ out_unlock:
+ 	mutex_unlock(&queue->cccb_fence_ctx.job_lock);
+ 
+-	return dma_fence_get(job->cccb_fence);
++	return fence;
+ }
+ 
+ /**
+@@ -867,11 +871,6 @@ static struct dma_fence *pvr_queue_run_job(struct drm_sched_job *sched_job)
+ 	return ERR_PTR(err);
+ }
+ 
+-static void pvr_queue_stop(struct pvr_queue *queue, struct pvr_job *bad_job)
+-{
+-	drm_sched_stop(&queue->scheduler, bad_job ? &bad_job->base : NULL);
+-}
+-
+ static void pvr_queue_start(struct pvr_queue *queue)
+ {
+ 	struct pvr_job *job;
+@@ -1281,6 +1280,7 @@ void pvr_queue_job_push(struct pvr_job *job)
+ 	queue->last_queued_job_scheduled_fence = dma_fence_get(&job->base.s_fence->scheduled);
+ 
+ 	pvr_job_get(job);
++	job->submitted = true;
+ 	drm_sched_entity_push_job(&job->base);
+ }
+ 
+@@ -1429,9 +1429,12 @@ struct pvr_queue *pvr_queue_create(struct pvr_context *ctx,
+ 	if (err)
+ 		goto err_sched_fini;
+ 
++	down_read(&pvr_dev->reset_sem);
+ 	mutex_lock(&pvr_dev->queues.lock);
+ 	list_add_tail(&queue->node, &pvr_dev->queues.idle);
++	list_add_tail(&queue->sched_node, &pvr_dev->queues.schedulers);
+ 	mutex_unlock(&pvr_dev->queues.lock);
++	up_read(&pvr_dev->reset_sem);
+ 
+ 	return queue;
+ 
+@@ -1458,24 +1461,25 @@ void pvr_queue_device_pre_reset(struct pvr_device *pvr_dev)
+ {
+ 	struct pvr_queue *queue;
+ 
+-	mutex_lock(&pvr_dev->queues.lock);
+-	list_for_each_entry(queue, &pvr_dev->queues.idle, node)
+-		pvr_queue_stop(queue, NULL);
+-	list_for_each_entry(queue, &pvr_dev->queues.active, node)
+-		pvr_queue_stop(queue, NULL);
+-	mutex_unlock(&pvr_dev->queues.lock);
++	/* reset_sem pins the scheduler list without blocking active-list updates. */
++	lockdep_assert_held_write(&pvr_dev->reset_sem);
++
++	/* Queue-local timeout recovery also stops and restarts the scheduler. */
++	list_for_each_entry(queue, &pvr_dev->queues.schedulers, sched_node)
++		disable_delayed_work_sync(&queue->scheduler.work_tdr);
++	list_for_each_entry(queue, &pvr_dev->queues.schedulers, sched_node)
++		drm_sched_stop(&queue->scheduler, NULL);
+ }
+ 
+ void pvr_queue_device_post_reset(struct pvr_device *pvr_dev)
+ {
+ 	struct pvr_queue *queue;
+ 
+-	mutex_lock(&pvr_dev->queues.lock);
+-	list_for_each_entry(queue, &pvr_dev->queues.active, node)
+-		pvr_queue_start(queue);
+-	list_for_each_entry(queue, &pvr_dev->queues.idle, node)
++	lockdep_assert_held_write(&pvr_dev->reset_sem);
++	list_for_each_entry(queue, &pvr_dev->queues.schedulers, sched_node) {
++		enable_delayed_work(&queue->scheduler.work_tdr);
+ 		pvr_queue_start(queue);
+-	mutex_unlock(&pvr_dev->queues.lock);
++	}
+ }
+ 
+ /**
+@@ -1504,12 +1508,18 @@ void pvr_queue_kill(struct pvr_queue *queue)
+  */
+ void pvr_queue_destroy(struct pvr_queue *queue, bool cleanup_queue_entity)
+ {
++	struct pvr_device *pvr_dev;
++
+ 	if (!queue)
+ 		return;
+ 
+-	mutex_lock(&queue->ctx->pvr_dev->queues.lock);
++	pvr_dev = queue->ctx->pvr_dev;
++	down_read(&pvr_dev->reset_sem);
++	mutex_lock(&pvr_dev->queues.lock);
++	list_del(&queue->sched_node);
+ 	list_del_init(&queue->node);
+-	mutex_unlock(&queue->ctx->pvr_dev->queues.lock);
++	mutex_unlock(&pvr_dev->queues.lock);
++	up_read(&pvr_dev->reset_sem);
+ 
+ 	drm_sched_fini(&queue->scheduler);
+ 	if (cleanup_queue_entity)
+@@ -1543,6 +1553,7 @@ int pvr_queue_device_init(struct pvr_device *pvr_dev)
+ 
+ 	INIT_LIST_HEAD(&pvr_dev->queues.active);
+ 	INIT_LIST_HEAD(&pvr_dev->queues.idle);
++	INIT_LIST_HEAD(&pvr_dev->queues.schedulers);
+ 	err = drmm_mutex_init(from_pvr_device(pvr_dev), &pvr_dev->queues.lock);
+ 	if (err)
+ 		return err;
+diff --git a/drivers/gpu/drm/imagination/pvr_queue.h b/drivers/gpu/drm/imagination/pvr_queue.h
+index 3562ee880..90a27a53c 100644
+--- a/drivers/gpu/drm/imagination/pvr_queue.h
++++ b/drivers/gpu/drm/imagination/pvr_queue.h
+@@ -90,6 +90,9 @@ struct pvr_queue {
+ 	/** @node: Used to add the queue to the active/idle queue list. */
+ 	struct list_head node;
+ 
++	/** @sched_node: Membership in the device's scheduler list. */
++	struct list_head sched_node;
++
+ 	/**
+ 	 * @in_flight_job_count: Number of jobs submitted to the CCCB that
+ 	 * have not been processed yet.
+diff --git a/drivers/gpu/drm/imagination/pvr_vm.c b/drivers/gpu/drm/imagination/pvr_vm.c
+index cbdd15ed7..3694f9377 100644
+--- a/drivers/gpu/drm/imagination/pvr_vm.c
++++ b/drivers/gpu/drm/imagination/pvr_vm.c
+@@ -17,6 +17,7 @@
+ 
+ #include <linux/bug.h>
+ #include <linux/container_of.h>
++#include <linux/dma-resv.h>
+ #include <linux/err.h>
+ #include <linux/errno.h>
+ #include <linux/gfp_types.h>
+@@ -890,7 +891,7 @@ pvr_vm_unmap_all(struct pvr_vm_context *vm_ctx)
+ 	mutex_lock(&vm_ctx->lock);
+ 
+ 	for (;;) {
+-		struct pvr_gem_object *pvr_obj;
++		struct drm_gem_object *obj;
+ 		struct drm_gpuva *va;
+ 
+ 		va = drm_gpuva_find_first(&vm_ctx->gpuvm_mgr,
+@@ -899,10 +900,22 @@ pvr_vm_unmap_all(struct pvr_vm_context *vm_ctx)
+ 		if (!va)
+ 			break;
+ 
+-		pvr_obj = gem_to_pvr_gem(va->gem.obj);
++		/* Full mappings need no split nodes. Keep the BO pinned until
++		 * the MMU unmap has flushed, without holding its reservation
++		 * across the firmware wait.
++		 */
++		if (WARN_ON_ONCE(pvr_mmu_unmap_range(vm_ctx->mmu_ctx, va->va.addr,
++						     va->va.range)))
++			break;
+ 
+-		WARN_ON(pvr_vm_unmap_obj_locked(vm_ctx, pvr_obj,
+-						va->va.addr, va->va.range));
++		obj = va->gem.obj;
++		drm_gem_object_get(obj);
++		dma_resv_lock(obj->resv, NULL);
++		drm_gpuva_remove(va);
++		drm_gpuva_unlink(va);
++		dma_resv_unlock(obj->resv);
++		drm_gem_object_put(obj);
++		kfree(to_pvr_vm_gpuva(va));
+ 	}
+ 
+ 	mutex_unlock(&vm_ctx->lock);
+diff --git a/drivers/iio/accel/bmc150-accel-core.c b/drivers/iio/accel/bmc150-accel-core.c
+index 8364d2364..e2f5d3f77 100644
+--- a/drivers/iio/accel/bmc150-accel-core.c
++++ b/drivers/iio/accel/bmc150-accel-core.c
+@@ -1788,6 +1788,32 @@ void bmc150_accel_core_remove(struct device *dev)
+ }
+ EXPORT_SYMBOL_NS_GPL(bmc150_accel_core_remove, "IIO_BMC150");
+ 
++#ifdef CONFIG_PM
++static int bmc150_accel_wake(struct bmc150_accel_data *data)
++{
++	unsigned int mode;
++	int attempt, ret;
++
++	for (attempt = 0; attempt < 2; attempt++) {
++		ret = bmc150_accel_set_mode(data, BMC150_ACCEL_SLEEP_MODE_NORMAL,
++					    0);
++		if (ret)
++			return ret;
++
++		/* Register access before settling can abort the wake-up. */
++		usleep_range(2000, 3000);
++		ret = regmap_read(data->regmap, BMC150_ACCEL_REG_PMU_LPW, &mode);
++		if (ret)
++			return ret;
++
++		if (!(mode & BMC150_ACCEL_PMU_MODE_MASK))
++			return 0;
++	}
++
++	return -ETIMEDOUT;
++}
++#endif
++
+ #ifdef CONFIG_PM_SLEEP
+ static int bmc150_accel_suspend(struct device *dev)
+ {
+@@ -1805,11 +1831,15 @@ static int bmc150_accel_resume(struct device *dev)
+ {
+ 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
+ 	struct bmc150_accel_data *data = iio_priv(indio_dev);
++	int ret;
+ 
+ 	mutex_lock(&data->mutex);
+-	bmc150_accel_set_mode(data, BMC150_ACCEL_SLEEP_MODE_NORMAL, 0);
+-	bmc150_accel_fifo_set_mode(data);
++	ret = bmc150_accel_wake(data);
++	if (!ret)
++		ret = bmc150_accel_fifo_set_mode(data);
+ 	mutex_unlock(&data->mutex);
++	if (ret)
++		return ret;
+ 
+ 	if (data->resume_callback)
+ 		data->resume_callback(dev);
+@@ -1836,30 +1866,13 @@ static int bmc150_accel_runtime_resume(struct device *dev)
+ {
+ 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
+ 	struct bmc150_accel_data *data = iio_priv(indio_dev);
+-	unsigned int rb;
+ 	int ret;
+ 	int sleep_val;
+ 
+-	ret = bmc150_accel_set_mode(data, BMC150_ACCEL_SLEEP_MODE_NORMAL, 0);
+-	if (ret < 0)
++	ret = bmc150_accel_wake(data);
++	if (ret)
+ 		return ret;
+ 
+-	/*
+-	 * The sensor needs a settling time after the wake-up write before
+-	 * any further register access; a premature read aborts the wake-up
+-	 * and leaves the chip suspended.  Verify the mode after the delay
+-	 * and retry once if the write was lost.
+-	 */
+-	usleep_range(2000, 3000);
+-	regmap_read(data->regmap, BMC150_ACCEL_REG_PMU_LPW, &rb);
+-	if (rb & 0x80) {
+-		ret = bmc150_accel_set_mode(data,
+-					    BMC150_ACCEL_SLEEP_MODE_NORMAL, 0);
+-		if (ret < 0)
+-			return ret;
+-		usleep_range(2000, 3000);
+-	}
+-
+ 	ret = bmc150_accel_fifo_set_mode(data);
+ 	if (ret < 0)
+ 		return ret;
+diff --git a/drivers/iio/proximity/sx9310.c b/drivers/iio/proximity/sx9310.c
+index f7e9eedf4..f8b2ca952 100644
+--- a/drivers/iio/proximity/sx9310.c
++++ b/drivers/iio/proximity/sx9310.c
+@@ -432,25 +432,31 @@ static int sx9310_read_thresh(struct sx_common_data *data,
+ }
+ 
+ static int sx9310_read_hysteresis(struct sx_common_data *data,
+-				  const struct iio_chan_spec *chan, int *val)
++				 const struct iio_chan_spec *chan, int *val)
+ {
+-	unsigned int regval, pthresh;
+-	int ret;
++	unsigned int regval;
++	int pthresh, ret;
+ 
+-	ret = sx9310_read_thresh(data, chan, &pthresh);
+-	if (ret < 0)
+-		return ret;
++	if (sx9310_get_thresh_reg(chan->channel) < 0)
++		return -EINVAL;
++
++	guard(mutex)(&data->mutex);
+ 
+ 	ret = regmap_read(data->regmap, SX9310_REG_PROX_CTRL10, &regval);
+ 	if (ret)
+ 		return ret;
+ 
+ 	regval = FIELD_GET(SX9310_REG_PROX_CTRL10_HYST_MASK, regval);
+-	if (regval)
+-		*val = pthresh >> (5 - regval);
+-	else
++	if (!regval) {
+ 		*val = 0;
++		return IIO_VAL_INT;
++	}
++
++	ret = sx9310_read_thresh(data, chan, &pthresh);
++	if (ret < 0)
++		return ret;
+ 
++	*val = pthresh >> (5 - regval);
+ 	return IIO_VAL_INT;
+ }
+ 
+@@ -549,31 +555,34 @@ static int sx9310_write_thresh(struct sx_common_data *data,
+ }
+ 
+ static int sx9310_write_hysteresis(struct sx_common_data *data,
+-				   const struct iio_chan_spec *chan, int _val)
++				  const struct iio_chan_spec *chan, int val)
+ {
+-	unsigned int hyst, val = _val;
+-	int ret, pthresh;
++	unsigned int hyst = 0;
++	int pthresh, ret;
+ 
+-	ret = sx9310_read_thresh(data, chan, &pthresh);
+-	if (ret < 0)
+-		return ret;
+-
+-	if (val == 0)
+-		hyst = 0;
+-	else if (val == pthresh >> 2)
+-		hyst = 3;
+-	else if (val == pthresh >> 3)
+-		hyst = 2;
+-	else if (val == pthresh >> 4)
+-		hyst = 1;
+-	else
++	if (val < 0 || sx9310_get_thresh_reg(chan->channel) < 0)
+ 		return -EINVAL;
+ 
+-	hyst = FIELD_PREP(SX9310_REG_PROX_CTRL10_HYST_MASK, hyst);
+-
+ 	guard(mutex)(&data->mutex);
++
++	if (val) {
++		ret = sx9310_read_thresh(data, chan, &pthresh);
++		if (ret < 0)
++			return ret;
++
++		if (val == pthresh >> 2)
++			hyst = 3;
++		else if (val == pthresh >> 3)
++			hyst = 2;
++		else if (val == pthresh >> 4)
++			hyst = 1;
++		else
++			return -EINVAL;
++	}
++
+ 	return regmap_update_bits(data->regmap, SX9310_REG_PROX_CTRL10,
+-				  SX9310_REG_PROX_CTRL10_HYST_MASK, hyst);
++				  SX9310_REG_PROX_CTRL10_HYST_MASK,
++				  FIELD_PREP(SX9310_REG_PROX_CTRL10_HYST_MASK, hyst));
+ }
+ 
+ static int sx9310_write_far_debounce(struct sx_common_data *data, int val)
+@@ -664,7 +673,7 @@ static int sx9310_write_gain(struct sx_common_data *data,
+ {
+ 	unsigned int gain, mask;
+ 
+-	if (val <= 0)
++	if (val <= 0 || !is_power_of_2(val))
+ 		return -ERANGE;
+ 
+ 	gain = ilog2(val);
+@@ -706,6 +715,8 @@ static int sx9310_write_raw(struct iio_dev *indio_dev,
+ 	case IIO_CHAN_INFO_SAMP_FREQ:
+ 		return sx9310_set_samp_freq(data, val, val2);
+ 	case IIO_CHAN_INFO_HARDWAREGAIN:
++		if (val2)
++			return -EINVAL;
+ 		return sx9310_write_gain(data, chan, val);
+ 	default:
+ 		return -EINVAL;
+diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
+index a7fe8bdab..aa3518dbe 100644
+--- a/drivers/input/touchscreen/edt-ft5x06.c
++++ b/drivers/input/touchscreen/edt-ft5x06.c
+@@ -1137,8 +1137,19 @@ static int edt_ft5x06_panel_unpreparing(struct drm_panel_follower *follower)
+ 		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
+ 
+ 	if (tsdata->panel_irq_enabled) {
++		struct input_dev *input = tsdata->input;
++		int i;
++
+ 		disable_irq(tsdata->client->irq);
+ 		tsdata->panel_irq_enabled = false;
++
++		/* No touch-up reports can arrive while the panel is off. */
++		for (i = 0; i < tsdata->max_support_points; i++) {
++			input_mt_slot(input, i);
++			input_mt_report_slot_inactive(input);
++		}
++		input_mt_report_pointer_emulation(input, true);
++		input_sync(input);
+ 	}
+ 
+ 	return 0;
+diff --git a/drivers/misc/consys-init/Makefile b/drivers/misc/consys-init/Makefile
+index c774d8dae..747e348f6 100644
+--- a/drivers/misc/consys-init/Makefile
++++ b/drivers/misc/consys-init/Makefile
+@@ -1,3 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0
+ asflags-y += -I$(srctree)/$(src)
+-obj-$(CONFIG_CONSYS_INIT_MT6765) += consys-init.o rom_patches.o
++
++obj-$(CONFIG_CONSYS_INIT_MT6765) += consys-mt6765.o
++consys-mt6765-y := consys-init.o rom_patches.o
+diff --git a/drivers/misc/consys-init/consys-init.c b/drivers/misc/consys-init/consys-init.c
+index 79a621f7e..925f8f8e8 100644
+--- a/drivers/misc/consys-init/consys-init.c
++++ b/drivers/misc/consys-init/consys-init.c
+@@ -131,6 +131,7 @@ struct consys_init {
+ 	struct regulator *vcn18;
+ 	struct regulator *vcn28;
+ 	struct regulator *vcn33_bt;
++	struct regulator *vcn33_wifi;
+ 
+ 	struct pinctrl *pctl;
+ 	struct pinctrl_state *gps_lna_init;
+@@ -540,7 +541,7 @@ static int consys_select_gps_lna_init(struct consys_init *c)
+ 
+ static void consys_hw_power_off(struct consys_init *c)
+ {
+-	consys_init_ready = false;
++	WRITE_ONCE(consys_init_ready, false);
+ 
+ 	/* The downstream kernel selects gps_lna_state_init again on power-off. */
+ 	if (c->pctl && c->gps_lna_init)
+@@ -552,6 +553,8 @@ static void consys_hw_power_off(struct consys_init *c)
+ 	clk_bulk_disable_unprepare(ARRAY_SIZE(c->clks), c->clks);
+ 	if (c->vcn28)
+ 		regulator_disable(c->vcn28);
++	if (c->vcn33_wifi)
++		regulator_disable(c->vcn33_wifi);
+ 	if (c->vcn33_bt)
+ 		regulator_disable(c->vcn33_bt);
+ 	if (c->vcn18)
+@@ -569,10 +572,22 @@ static int consys_hw_power_on(struct consys_init *c)
+ 
+ 	ext_ldo = of_property_read_bool(c->dev->of_node, "mediatek,ext-ldo");
+ 	if (!ext_ldo) {
+-		ret = consys_enable_regulator(c, &c->vcn33_bt, "vcn33_bt",
++		const char *bt_supply = "vcn33-bt";
++
++		if (of_property_present(c->dev->of_node, "vcn33_bt-supply"))
++			bt_supply = "vcn33_bt";
++
++		ret = consys_enable_regulator(c, &c->vcn33_bt, bt_supply,
+ 					      3300000);
+ 		if (ret)
+ 			goto err_disable_vcn18;
++
++		if (of_property_present(c->dev->of_node, "vcn33-wifi-supply")) {
++			ret = consys_enable_regulator(c, &c->vcn33_wifi,
++						      "vcn33-wifi", 3300000);
++			if (ret)
++				goto err_disable_vcn33_bt;
++		}
+ 	}
+ 
+ 	consys_clear_emi(c);
+@@ -581,7 +596,7 @@ static int consys_hw_power_on(struct consys_init *c)
+ 
+ 	ret = consys_enable_regulator(c, &c->vcn28, "vcn28", 2800000);
+ 	if (ret)
+-		goto err_disable_vcn33;
++		goto err_disable_vcn33_wifi;
+ 
+ 	consys_set_reset(c, true);
+ 
+@@ -615,7 +630,7 @@ static int consys_hw_power_on(struct consys_init *c)
+ 	dev_info(c->dev, "CONSYS hardware startup complete (%s)\n",
+ 		 c->rom_patch_loaded ? "ROM patch loaded" :
+ 				       "no ROM patch loaded");
+-	consys_init_ready = true;
++	WRITE_ONCE(consys_init_ready, true);
+ 	return 0;
+ 
+ err_disable_clk:
+@@ -625,7 +640,10 @@ static int consys_hw_power_on(struct consys_init *c)
+ err_disable_vcn28:
+ 	if (c->vcn28)
+ 		regulator_disable(c->vcn28);
+-err_disable_vcn33:
++err_disable_vcn33_wifi:
++	if (c->vcn33_wifi)
++		regulator_disable(c->vcn33_wifi);
++err_disable_vcn33_bt:
+ 	if (c->vcn33_bt)
+ 		regulator_disable(c->vcn33_bt);
+ err_disable_vcn18:
+@@ -640,7 +658,7 @@ static int consys_probe(struct platform_device *pdev)
+ 	int ret;
+ 	void __iomem *base;
+ 
+-	consys_init_ready = false;
++	WRITE_ONCE(consys_init_ready, false);
+ 
+ 	c = devm_kzalloc(&pdev->dev, sizeof(*c), GFP_KERNEL);
+ 	if (!c)
+diff --git a/drivers/misc/stp/stp.c b/drivers/misc/stp/stp.c
+index f6864380b..620eb8a04 100644
+--- a/drivers/misc/stp/stp.c
++++ b/drivers/misc/stp/stp.c
+@@ -15,6 +15,7 @@
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/of_device.h>
++#include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
+ #include <linux/stp.h>
+@@ -389,6 +390,29 @@ struct stp_hub {
+ 	struct stp_host *host;
+ };
+ 
++static int stp_hub_link_consys(struct device *dev)
++{
++	struct platform_device *supplier;
++	struct device_node *np;
++	struct device_link *link;
++
++	if (!of_property_present(dev->of_node, "depends-on"))
++		return 0;
++
++	np = of_parse_phandle(dev->of_node, "depends-on", 0);
++	if (!np)
++		return -EINVAL;
++
++	supplier = of_find_device_by_node(np);
++	of_node_put(np);
++	if (!supplier)
++		return -EPROBE_DEFER;
++
++	link = device_link_add(dev, &supplier->dev, DL_FLAG_AUTOREMOVE_CONSUMER);
++	put_device(&supplier->dev);
++	return link ? 0 : -EINVAL;
++}
++
+ static int stp_hub_probe(struct platform_device *pdev)
+ {
+ 	struct device_node *np = pdev->dev.of_node;
+@@ -417,6 +441,14 @@ static int stp_hub_probe(struct platform_device *pdev)
+ 	}
+ 	hub->host = host;
+ 
++	/* Resume the transport and CONSYS before reopening the STP link. */
++	if (!device_link_add(&pdev->dev, host->dev, DL_FLAG_AUTOREMOVE_CONSUMER))
++		return -EINVAL;
++
++	ret = stp_hub_link_consys(&pdev->dev);
++	if (ret)
++		return dev_err_probe(&pdev->dev, ret, "cannot link CONSYS\n");
++
+ 	if (host->ops->open) {
+ 		ret = host->ops->open(host);
+ 		if (ret) {
+diff --git a/drivers/misc/wifi-fwdl/wifi-fwdl-fullmac.c b/drivers/misc/wifi-fwdl/wifi-fwdl-fullmac.c
+index d53afec16..365d1eee4 100644
+--- a/drivers/misc/wifi-fwdl/wifi-fwdl-fullmac.c
++++ b/drivers/misc/wifi-fwdl/wifi-fwdl-fullmac.c
+@@ -41,6 +41,7 @@
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+ #include <linux/of_device.h>
++#include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/rtnetlink.h>
+ #include <linux/skbuff.h>
+@@ -1181,7 +1182,7 @@ static void wfwdl_dump_rx(const char *tag, const u8 *buf, u16 rx_len,
+ 		stype = fc & IEEE80211_FCTL_STYPE;
+ 	}
+ 
+-	pr_crit("WFWD: %s len=%u pt=0x%04x gv=0x%02x eid=0x%02x(%s) "
++	pr_debug("WFWD: %s len=%u pt=0x%04x gv=0x%02x eid=0x%02x(%s) "
+ 		"seq=%u/%u chan=%u hdroff=%u off=%u flen=%u "
+ 		"fc=0x%04x stype=0x%02x b0=%16ph b16=%16ph b32=%16ph "
+ 		"b48=%16ph frame=%16ph\n",
+@@ -1198,9 +1199,11 @@ static void wfwdl_dump_rx(const char *tag, const u8 *buf, u16 rx_len,
+  * that client. */
+ static int wait_consys_ready(struct wfwdl *w)
+ {
+-	if (!consys_init_ready)
++	if (!READ_ONCE(consys_init_ready))
+ 		return -EAGAIN;
+-	return readl(w->consys_mcu + CONSYS_MCU_READY_OFF) ==
++
++	/* The running BT function sets bit 0 (ready changes to 0x1d1f). */
++	return (readl(w->consys_mcu + CONSYS_MCU_READY_OFF) & ~BIT(0)) ==
+ 	       CONSYS_MCU_READY_VAL ? 0 : -EAGAIN;
+ }
+ 
+@@ -2889,7 +2892,7 @@ static void wfwdl_conn_work(struct work_struct *work)
+ 		if (wfwdl_tx_data_frame(w, frame, len, false, false, NULL))
+ 			pr_crit("WFWD: DATA_TEST send failed len=%u\n", len);
+ 		else
+-			pr_crit("WFWD: DATA_TEST sent len=%u sa=%pM da=%pM chan=%u\n",
++			pr_debug("WFWD: DATA_TEST sent len=%u sa=%pM da=%pM chan=%u\n",
+ 				len, w->mac_addr, bssid, channel);
+ 
+ 		/* Probe the AP through the exact same manual MMPDU TX path used
+@@ -3523,7 +3526,7 @@ static void wfwdl_handle_rx_frame(struct wfwdl *w, const u8 *buf, u16 rx_len)
+ 				bool pending = READ_ONCE(w->conn.probe_pending);
+ 
+ 				if (pending || wfwdl_dbg_tick(&dbg_probe))
+-					pr_crit("WFWD: PROBE_RESP len=%u off=%u "
++					pr_debug("WFWD: PROBE_RESP len=%u off=%u "
+ 						"fc=0x%04x fcs=%d da=%pM sa=%pM "
+ 						"bssid=%pM pending=%d\n",
+ 						ri.len, ri.off, fc, ri.fcs_error,
+@@ -3535,7 +3538,7 @@ static void wfwdl_handle_rx_frame(struct wfwdl *w, const u8 *buf, u16 rx_len)
+ 				    ether_addr_equal(mgmt->sa, w->conn.bssid) &&
+ 				    ether_addr_equal(mgmt->da, w->mac_addr)) {
+ 					WRITE_ONCE(w->conn.probe_pending, false);
+-					pr_crit("WFWD: PROBE_TEST response len=%u "
++					pr_debug("WFWD: PROBE_TEST response len=%u "
+ 						"bssid=%pM\n", ri.len, w->conn.bssid);
+ 					complete(&w->conn.probe_wait);
+ 				}
+@@ -3849,7 +3852,7 @@ static int wfwdl_softmac_add_iface(struct ieee80211_hw *hw,
+ 	if (w->softmac_vif)
+ 		return -EBUSY;
+ 	w->softmac_vif = vif;
+-	pr_crit("WFWD: mac80211 add interface type=%d addr=%pM\n",
++	pr_debug("WFWD: mac80211 add interface type=%d addr=%pM\n",
+ 		vif->type, vif->addr);
+ 	return 0;
+ }
+@@ -3935,7 +3938,7 @@ static void wfwdl_softmac_bss_info_changed(struct ieee80211_hw *hw,
+ 		wfwdl_cmd_set_bss_info(w, w->softmac_ssid, w->softmac_ssid_len,
+ 				       w->softmac_bssid, w->softmac_channel,
+ 				       ENCRYPTION_CCMP_KEY_ABSENT);
+-		pr_crit("WFWD: softmac BSSID %pM chan=%u\n",
++		pr_debug("WFWD: softmac BSSID %pM chan=%u\n",
+ 			w->softmac_bssid, w->softmac_channel);
+ 	}
+ 
+@@ -4057,7 +4060,7 @@ static int wfwdl_softmac_sta_state(struct ieee80211_hw *hw,
+ 	}
+ 	w->softmac_fw_sta_state = state;
+ 	w->softmac_sta_added = true;
+-	pr_crit("WFWD: softmac sta_state %d->%d fw=%u aid=%u %pM\n",
++	pr_debug("WFWD: softmac sta_state %d->%d fw=%u aid=%u %pM\n",
+ 		old_state, new_state, state, aid, sta->addr);
+ 	return 0;
+ }
+@@ -4107,7 +4110,7 @@ static int wfwdl_softmac_hw_scan(struct ieee80211_hw *hw,
+ 	}
+ 
+ 	schedule_work(&w->scan_work);
+-	pr_crit("WFWD: softmac hw scan queued ssid=%.*s channels=%u\n",
++	pr_debug("WFWD: softmac hw scan queued ssid=%.*s channels=%u\n",
+ 		w->softmac_ssid_len, w->softmac_ssid, req->req.n_channels);
+ 	return 0;
+ }
+@@ -4225,7 +4228,7 @@ static int wfwdl_softmac_init(struct wfwdl *w)
+ 		w->wiphy = NULL;
+ 		return ret;
+ 	}
+-	pr_crit("WFWD: mac80211 %s registered addr=%pM\n",
++	pr_debug("WFWD: mac80211 %s registered addr=%pM\n",
+ 		wiphy_name(w->wiphy), w->mac_addr);
+ 	return 0;
+ }
+@@ -4326,7 +4329,7 @@ static void wfwdl_handle_event(struct wfwdl *w, const u8 *buf)
+ 		    is_valid_ether_addr(buf + 36)) {
+ 			memcpy(w->fw_mac_addr, buf + 36, ETH_ALEN);
+ 			w->fw_mac_valid = true;
+-			pr_crit("WFWD: FW MAC %pM\n", w->fw_mac_addr);
++			pr_debug("WFWD: FW MAC %pM\n", w->fw_mac_addr);
+ 		}
+ 		return;
+ 	}
+@@ -4404,7 +4407,7 @@ static void wfwdl_handle_event(struct wfwdl *w, const u8 *buf)
+ 	}
+ 	/* EVENT_ACTIVATE_STA_REC: mac[6], sta_rec_idx, bss_index. */
+ 	if (eid == EVENT_ID_ACTIVATE_STA && rx_len >= 36) {
+-		pr_crit_ratelimited("WFWD: ACTIVATE_STA mac=%pM idx=%u bss=%u\n",
++		pr_debug("WFWD: ACTIVATE_STA mac=%pM idx=%u bss=%u\n",
+ 				    buf + 28, buf[34], buf[35]);
+ 		return;
+ 	}
+@@ -4538,7 +4541,7 @@ static void wfwdl_process_data_ring(struct wfwdl *w)
+ 		next = (cidx + 1) & (RX_DATA_SZ - 1);
+ 		if ((READ_ONCE(w->scan_seq) || READ_ONCE(w->conn.state)) &&
+ 		    wfwdl_dbg_tick(&dbg_ring))
+-			pr_crit("WFWD: data ring cnt=%u cidx=%u didx=%u "
++			pr_debug("WFWD: data ring cnt=%u cidx=%u didx=%u "
+ 				"pending=%u next=%u next_w1=%08x\n",
+ 				cnt, cidx, didx, pending, next,
+ 				READ_ONCE(w->data_desc[next].w1));
+@@ -4897,19 +4900,36 @@ static struct device_node *wfwdl_find_avail_node(const char *compat)
+ static int wfwdl_get_consys(struct wfwdl *w)
+ {
+ 	struct device_node *cn, *mem;
++	struct platform_device *supplier;
+ 	struct resource mcu_res, emi_res;
++	struct device_link *link;
+ 	int ret;
+ 
+ 	cn = wfwdl_find_avail_node("mediatek,mt6765-consys");
+-	if (!cn) {
+-		pr_crit("WFWD: consys node not found\n");
+-		return -ENODEV;
++	if (!cn)
++		return dev_err_probe(w->dev, -ENODEV, "CONSYS node not found\n");
++
++	/*
++	 * Wi-Fi must quiesce before CONSYS is powered off and resume only
++	 * after CONSYS is powered back on.
++	 */
++	supplier = of_find_device_by_node(cn);
++	if (!supplier) {
++		ret = -EPROBE_DEFER;
++		goto out_consys;
++	}
++	link = device_link_add(w->dev, &supplier->dev, DL_FLAG_AUTOREMOVE_CONSUMER);
++	put_device(&supplier->dev);
++	if (!link) {
++		ret = -EINVAL;
++		goto out_consys;
+ 	}
++
+ 	mem = of_parse_phandle(cn, "memory-region", 0);
+ 	if (!mem) {
+ 		pr_crit("WFWD: consys memory-region missing\n");
+-		of_node_put(cn);
+-		return -ENODEV;
++		ret = -ENODEV;
++		goto out_consys;
+ 	}
+ 	ret = of_address_to_resource(cn, 0, &mcu_res);
+ 	if (ret) {
+@@ -4944,6 +4964,7 @@ static int wfwdl_get_consys(struct wfwdl *w)
+ 		(unsigned long long)w->emi_phys, w->emi_size);
+ out_mem:
+ 	of_node_put(mem);
++out_consys:
+ 	of_node_put(cn);
+ 	return ret;
+ }
+@@ -5286,7 +5307,7 @@ static int wfwdl_connect(struct wiphy *wiphy, struct net_device *dev,
+ 	WRITE_ONCE(w->conn.state, 0);
+ 	w->conn_busy = true;
+ 	schedule_work(&w->conn.work);
+-	pr_crit("WFWD: connect queued ssid=%.*s bssid=%pM chan=%u auth=%u ie=%u\n",
++	pr_debug("WFWD: connect queued ssid=%.*s bssid=%pM chan=%u auth=%u ie=%u\n",
+ 		w->conn.ssid_len, w->conn.ssid, w->conn.bssid,
+ 		w->conn.channel, w->auth_mode, ie_len);
+ 	mutex_unlock(&w->cmd_mutex);
+@@ -5661,7 +5682,7 @@ static int wfwdl_wiphy_init(struct wfwdl *w)
+ 		return ret;
+ 	}
+ 	w->wiphy = wiphy;
+-	pr_crit("WFWD: %s registered addr=%pM\n",
++	pr_debug("WFWD: %s registered addr=%pM\n",
+ 		wiphy_name(wiphy), wiphy->perm_addr);
+ 	return 0;
+ }
+@@ -5706,7 +5727,7 @@ static int wfwdl_net_open(struct net_device *ndev)
+ 	if (!READ_ONCE(w->associated))
+ 		netif_carrier_off(ndev);
+ 	netif_start_queue(ndev);
+-	pr_crit("WFWD: netdev %s opened mac=%pM\n", ndev->name, w->mac_addr);
++	pr_debug("WFWD: netdev %s opened mac=%pM\n", ndev->name, w->mac_addr);
+ 	return 0;
+ }
+ 
+@@ -5933,7 +5954,7 @@ static int wfwdl_netdev_init(struct wfwdl *w)
+ 
+ 	/* Station starts disassociated; link carrier turns on in wfwdl_conn_finish(). */
+ 	netif_carrier_off(ndev);
+-	pr_crit("WFWD: netdev %s registered addr=%pM phy=%s\n",
++	pr_debug("WFWD: netdev %s registered addr=%pM phy=%s\n",
+ 		ndev->name, ndev->dev_addr, wiphy_name(w->wiphy));
+ 	return 0;
+ }
+@@ -6018,10 +6039,7 @@ static int wfwdl_probe(struct platform_device *pdev)
+ 	 */
+ 	ret = wait_consys_ready(w);
+ 	if (ret) {
+-		pr_crit("WFWD: CONSYS not ready init=%d mcu+0x600=0x%x, deferring probe\n",
+-			consys_init_ready,
+-			readl(w->consys_mcu + CONSYS_MCU_READY_OFF));
+-		ret = -EPROBE_DEFER;
++		ret = dev_err_probe(w->dev, -EPROBE_DEFER, "CONSYS not ready\n");
+ 		goto err_unmap;
+ 	}
+ 	pr_crit("WFWD: CONSYS ready init=%d mcu+0x600=0x%x, continuing\n",
+@@ -6280,9 +6298,7 @@ static int wfwdl_resume(struct device *dev)
+ 		return 0;
+ 
+ 	if (wait_consys_ready(w)) {
+-		pr_crit("WFWD: resume CONSYS not ready (init=%d mcu+0x600=0x%x)\n",
+-			consys_init_ready,
+-			readl(w->consys_mcu + CONSYS_MCU_READY_OFF));
++		dev_err(dev, "CONSYS not ready on resume\n");
+ 		return -EAGAIN;
+ 	}
+ 
+diff --git a/drivers/mmc/host/mmc_hsq.c b/drivers/mmc/host/mmc_hsq.c
+index 438798176..bec20f1c9 100644
+--- a/drivers/mmc/host/mmc_hsq.c
++++ b/drivers/mmc/host/mmc_hsq.c
+@@ -286,7 +286,7 @@ static int mmc_hsq_wait_for_idle(struct mmc_host *mmc)
+ 	return ret;
+ }
+ 
+-static void mmc_hsq_disable(struct mmc_host *mmc)
++static int mmc_hsq_stop(struct mmc_host *mmc)
+ {
+ 	struct mmc_hsq *hsq = mmc->cqe_private;
+ 	u32 timeout = 500;
+@@ -296,24 +296,35 @@ static void mmc_hsq_disable(struct mmc_host *mmc)
+ 
+ 	if (!hsq->enabled) {
+ 		spin_unlock_irq(&hsq->lock);
+-		return;
++		return 0;
+ 	}
+ 
+ 	spin_unlock_irq(&hsq->lock);
+ 
+-	ret = wait_event_timeout(hsq->wait_queue,
+-				 mmc_hsq_queue_is_idle(hsq, &ret),
+-				 msecs_to_jiffies(timeout));
+-	if (ret == 0) {
+-		pr_warn("could not stop mmc software queue\n");
+-		return;
+-	}
++	if (!wait_event_timeout(hsq->wait_queue,
++				mmc_hsq_queue_is_idle(hsq, &ret),
++				msecs_to_jiffies(timeout)))
++		return -EBUSY;
++	if (ret)
++		return ret;
+ 
+ 	spin_lock_irq(&hsq->lock);
+ 
+-	hsq->enabled = false;
++	/* A request or recovery can start after the wait condition. */
++	if (hsq->mrq || hsq->qcnt || hsq->recovery_halt)
++		ret = -EBUSY;
++	else
++		hsq->enabled = false;
+ 
+ 	spin_unlock_irq(&hsq->lock);
++
++	return ret;
++}
++
++static void mmc_hsq_disable(struct mmc_host *mmc)
++{
++	if (mmc_hsq_stop(mmc))
++		pr_warn("could not stop mmc software queue\n");
+ }
+ 
+ static int mmc_hsq_enable(struct mmc_host *mmc, struct mmc_card *card)
+@@ -377,9 +388,9 @@ int mmc_hsq_init(struct mmc_hsq *hsq, struct mmc_host *mmc)
+ }
+ EXPORT_SYMBOL_GPL(mmc_hsq_init);
+ 
+-void mmc_hsq_suspend(struct mmc_host *mmc)
++int mmc_hsq_suspend(struct mmc_host *mmc)
+ {
+-	mmc_hsq_disable(mmc);
++	return mmc_hsq_stop(mmc);
+ }
+ EXPORT_SYMBOL_GPL(mmc_hsq_suspend);
+ 
+diff --git a/drivers/mmc/host/mmc_hsq.h b/drivers/mmc/host/mmc_hsq.h
+index dd352a6ac..b6683c9e9 100644
+--- a/drivers/mmc/host/mmc_hsq.h
++++ b/drivers/mmc/host/mmc_hsq.h
+@@ -40,7 +40,7 @@ struct mmc_hsq {
+ };
+ 
+ int mmc_hsq_init(struct mmc_hsq *hsq, struct mmc_host *mmc);
+-void mmc_hsq_suspend(struct mmc_host *mmc);
++int mmc_hsq_suspend(struct mmc_host *mmc);
+ int mmc_hsq_resume(struct mmc_host *mmc);
+ bool mmc_hsq_finalize_request(struct mmc_host *mmc, struct mmc_request *mrq);
+ 
+diff --git a/drivers/mmc/host/mtk-sd.c b/drivers/mmc/host/mtk-sd.c
+index f6a77f52a..e75211bb4 100644
+--- a/drivers/mmc/host/mtk-sd.c
++++ b/drivers/mmc/host/mtk-sd.c
+@@ -3373,9 +3373,13 @@ static int msdc_runtime_suspend(struct device *dev)
+ {
+ 	struct mmc_host *mmc = dev_get_drvdata(dev);
+ 	struct msdc_host *host = mmc_priv(mmc);
++	int ret;
+ 
+-	if (host->hsq_en)
+-		mmc_hsq_suspend(mmc);
++	if (host->hsq_en) {
++		ret = mmc_hsq_suspend(mmc);
++		if (ret)
++			return ret;
++	}
+ 
+ 	msdc_save_reg(host);
+ 
+diff --git a/drivers/mmc/host/sdhci-sprd.c b/drivers/mmc/host/sdhci-sprd.c
+index 049859195..6d3e60062 100644
+--- a/drivers/mmc/host/sdhci-sprd.c
++++ b/drivers/mmc/host/sdhci-sprd.c
+@@ -911,8 +911,12 @@ static int sdhci_sprd_runtime_suspend(struct device *dev)
+ {
+ 	struct sdhci_host *host = dev_get_drvdata(dev);
+ 	struct sdhci_sprd_host *sprd_host = TO_SPRD_HOST(host);
++	int ret;
++
++	ret = mmc_hsq_suspend(host->mmc);
++	if (ret)
++		return ret;
+ 
+-	mmc_hsq_suspend(host->mmc);
+ 	sdhci_runtime_suspend_host(host);
+ 
+ 	clk_disable_unprepare(sprd_host->clk_sdio);
+diff --git a/drivers/power/supply/bq256xx_charger.c b/drivers/power/supply/bq256xx_charger.c
+index 20bef72d0..e0b91485f 100644
+--- a/drivers/power/supply/bq256xx_charger.c
++++ b/drivers/power/supply/bq256xx_charger.c
+@@ -434,35 +434,53 @@ static const struct reg_default bq25618_619_reg_defs[] = {
+ 	{BQ256XX_CHARGER_CONTROL_4, 0x75},
+ };
+ 
+-static int bq256xx_get_state(struct bq256xx_device *bq,
+-				struct bq256xx_state *state)
++static int bq256xx_read_charge_status(struct bq256xx_device *bq,
++				      struct bq256xx_state *state)
+ {
+-	unsigned int charger_status_0;
+-	unsigned int charger_status_1;
++	unsigned int status;
+ 	int ret;
+ 
+-	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_0,
+-						&charger_status_0);
++	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_0, &status);
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_1,
+-						&charger_status_1);
++	state->vbus_stat = status & BQ256XX_VBUS_STAT_MASK;
++	state->chrg_stat = status & BQ256XX_CHRG_STAT_MASK;
++	state->online = status & BQ256XX_PG_STAT_MASK;
++
++	return 0;
++}
++
++static int bq256xx_read_fault_status(struct bq256xx_device *bq,
++				     struct bq256xx_state *state)
++{
++	unsigned int status;
++	int ret;
++
++	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_1, &status);
+ 	if (ret)
+ 		return ret;
+ 
+-	state->vbus_stat = charger_status_0 & BQ256XX_VBUS_STAT_MASK;
+-	state->chrg_stat = charger_status_0 & BQ256XX_CHRG_STAT_MASK;
+-	state->online = charger_status_0 & BQ256XX_PG_STAT_MASK;
+-
+-	state->wdt_fault = charger_status_1 & BQ256XX_WDT_FAULT_MASK;
+-	state->bat_fault = charger_status_1 & BQ256XX_BAT_FAULT_MASK;
+-	state->chrg_fault = charger_status_1 & BQ256XX_CHRG_FAULT_MASK;
+-	state->ntc_fault = charger_status_1 & BQ256XX_NTC_FAULT_MASK;
++	state->wdt_fault = status & BQ256XX_WDT_FAULT_MASK;
++	state->bat_fault = status & BQ256XX_BAT_FAULT_MASK;
++	state->chrg_fault = status & BQ256XX_CHRG_FAULT_MASK;
++	state->ntc_fault = status & BQ256XX_NTC_FAULT_MASK;
+ 
+ 	return 0;
+ }
+ 
++static int bq256xx_get_state(struct bq256xx_device *bq,
++			     struct bq256xx_state *state)
++{
++	int ret;
++
++	ret = bq256xx_read_charge_status(bq, state);
++	if (ret)
++		return ret;
++
++	return bq256xx_read_fault_status(bq, state);
++}
++
+ static int bq256xx_set_charge_type(struct bq256xx_device *bq, int type)
+ {
+ 	int chg_config = 0;
+@@ -1031,12 +1049,24 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
+ 				union power_supply_propval *val)
+ {
+ 	struct bq256xx_device *bq = power_supply_get_drvdata(psy);
+-	struct bq256xx_state state;
++	struct bq256xx_state state = {};
+ 	int ret = 0;
+ 
+-	mutex_lock(&bq->lock);
+-	ret = bq256xx_get_state(bq, &state);
+-	mutex_unlock(&bq->lock);
++	/* Only health needs the latched fault register. */
++	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++	case POWER_SUPPLY_PROP_USB_TYPE:
++	case POWER_SUPPLY_PROP_CHARGE_TYPES:
++	case POWER_SUPPLY_PROP_CHARGE_TYPE:
++	case POWER_SUPPLY_PROP_ONLINE:
++		ret = bq256xx_read_charge_status(bq, &state);
++		break;
++	case POWER_SUPPLY_PROP_HEALTH:
++		ret = bq256xx_read_fault_status(bq, &state);
++		break;
++	default:
++		break;
++	}
+ 	if (ret)
+ 		return ret;
+ 
+@@ -1203,16 +1233,6 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
+ 		break;
+ 
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
+-		ret = bq->chip_info->bq256xx_get_ichg(bq);
+-		if (ret < 0)
+-			return ret;
+-		val->intval = ret;
+-		break;
+-
+-	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+-		val->intval = bq->init_data.ichg_max;
+-		break;
+-
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
+ 		ret = bq->chip_info->bq256xx_get_ichg(bq);
+ 		if (ret < 0)
+@@ -1220,6 +1240,7 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
+ 		val->intval = ret;
+ 		break;
+ 
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+ 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT_MAX:
+ 		val->intval = bq->init_data.ichg_max;
+ 		break;
+@@ -1242,7 +1263,7 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
+ 		return -EINVAL;
+ 	}
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ enum bq256xx_state_change {
+diff --git a/drivers/usb/typec/wusb3801.c b/drivers/usb/typec/wusb3801.c
+index 7efe1b88c..79deb58c6 100644
+--- a/drivers/usb/typec/wusb3801.c
++++ b/drivers/usb/typec/wusb3801.c
+@@ -7,13 +7,19 @@
+ 
+ #include <linux/delay.h>
+ #include <linux/i2c.h>
++#include <linux/kstrtox.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/power_supply.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/usb/role.h>
+ #include <linux/usb/typec.h>
++#include <linux/workqueue.h>
++
++#define WUSB3801_RETRY_DELAY_MS 1000
++#define WUSB3801_MAX_RETRIES 30
+ 
+ #define WUSB3801_REG_DEVICE_ID		0x01
+ #define WUSB3801_REG_CTRL0		0x02
+@@ -92,6 +98,14 @@
+ struct wusb3801 {
+ 	struct typec_capability	cap;
+ 	struct device		*dev;
++	/* Serializes IRQ and delayed reconciliation of the port state. */
++	struct mutex		lock;
++	struct delayed_work	retry_work;
++	struct list_head	role_list;
++	unsigned int		retries;
++	unsigned int		observed_partner_type;
++	enum usb_role		applied_role;
++	bool			role_valid;
+ 	struct typec_partner	*partner;
+ 	struct typec_port	*port;
+ 	struct regmap		*regmap;
+@@ -109,6 +123,8 @@ struct wusb3801 {
+ 	enum typec_port_type	port_type;
+ 	enum typec_pwr_opmode	pwr_opmode;
+ 	bool			vbus_on;
++	bool			boost_enabled;
++	bool			switch_enabled;
+ };
+ 
+ /*
+@@ -117,7 +133,46 @@ struct wusb3801 {
+  * hot-swapping of docks.
+  */
+ static bool hold_role;
+-module_param(hold_role, bool, 0644);
++static LIST_HEAD(wusb3801_role_list);
++static DEFINE_MUTEX(wusb3801_role_list_lock);
++
++static int wusb3801_set_hold_role(const char *val, const struct kernel_param *kp)
++{
++	struct wusb3801 *wusb3801;
++	bool *hold = kp->arg;
++	bool requested;
++	int ret;
++
++	ret = kstrtobool(val ?: "1", &requested);
++	if (ret)
++		return ret;
++
++	mutex_lock(&wusb3801_role_list_lock);
++	if (*hold == requested)
++		goto unlock;
++
++	WRITE_ONCE(*hold, requested);
++	list_for_each_entry(wusb3801, &wusb3801_role_list, role_list) {
++		/* Wait for any transaction still using the previous policy. */
++		mutex_lock(&wusb3801->lock);
++		if (!requested) {
++			wusb3801->role_valid = false;
++			wusb3801->retries = 0;
++			mod_delayed_work(system_dfl_wq, &wusb3801->retry_work, 0);
++		}
++		mutex_unlock(&wusb3801->lock);
++	}
++
++unlock:
++	mutex_unlock(&wusb3801_role_list_lock);
++	return 0;
++}
++
++static const struct kernel_param_ops wusb3801_hold_role_ops = {
++	.set = wusb3801_set_hold_role,
++	.get = param_get_bool,
++};
++module_param_cb(hold_role, &wusb3801_hold_role_ops, &hold_role, 0644);
+ MODULE_PARM_DESC(hold_role, "do not change the USB role or VBUS on CC events (userspace controls them)");
+ 
+ static enum typec_role wusb3801_get_default_role(struct wusb3801 *wusb3801)
+@@ -325,39 +380,55 @@ static int wusb3801_vbus_enable(struct wusb3801 *wusb3801)
+ 		return ret;
+ 	}
+ 
+-	if (wusb3801->otg_supply) {
++	if (wusb3801->otg_supply && !wusb3801->boost_enabled) {
+ 		ret = regulator_enable(wusb3801->otg_supply);
+ 		if (ret) {
+ 			dev_warn(dev, "Failed to enable OTG boost: %d\n", ret);
+ 			return ret;
+ 		}
++		wusb3801->boost_enabled = true;
+ 	}
+ 
+-	if (wusb3801->vbus_supply) {
++	if (wusb3801->vbus_supply && !wusb3801->switch_enabled) {
+ 		ret = regulator_enable(wusb3801->vbus_supply);
+ 		if (ret) {
+ 			dev_warn(dev, "Failed to enable VBUS: %d\n", ret);
+-			if (wusb3801->otg_supply)
+-				regulator_disable(wusb3801->otg_supply);
++			if (wusb3801->boost_enabled) {
++				int err = regulator_disable(wusb3801->otg_supply);
++
++				if (err)
++					dev_warn(dev, "Failed to disable OTG boost: %d\n", err);
++				else
++					wusb3801->boost_enabled = false;
++			}
+ 			return ret;
+ 		}
++		wusb3801->switch_enabled = true;
+ 	}
+ 
+ 	wusb3801->vbus_on = true;
+ 	return 0;
+ }
+ 
+-static void wusb3801_vbus_disable(struct wusb3801 *wusb3801)
++static int wusb3801_vbus_disable(struct wusb3801 *wusb3801)
+ {
+-	if (!wusb3801->vbus_on)
+-		return;
+-
+-	if (wusb3801->vbus_supply)
+-		regulator_disable(wusb3801->vbus_supply);
+-	if (wusb3801->otg_supply)
+-		regulator_disable(wusb3801->otg_supply);
++	int ret;
+ 
++	if (wusb3801->switch_enabled) {
++		ret = regulator_disable(wusb3801->vbus_supply);
++		if (ret)
++			return dev_err_probe(wusb3801->dev, ret, "failed to disable VBUS\n");
++		wusb3801->switch_enabled = false;
++	}
+ 	wusb3801->vbus_on = false;
++	if (wusb3801->boost_enabled) {
++		ret = regulator_disable(wusb3801->otg_supply);
++		if (ret)
++			return dev_err_probe(wusb3801->dev, ret, "failed to disable OTG boost\n");
++		wusb3801->boost_enabled = false;
++	}
++
++	return 0;
+ }
+ 
+ static enum power_supply_property wusb3801_psy_props[] = {
+@@ -385,6 +456,21 @@ static unsigned int wusb3801_current_max(unsigned int status)
+ 	}
+ }
+ 
++static void wusb3801_publish_sink_budget(struct wusb3801 *wusb3801,
++					 bool online, unsigned int current_max)
++{
++	lockdep_assert_held(&wusb3801->lock);
++
++	if (wusb3801->psy_online == online &&
++	    wusb3801->current_max == current_max)
++		return;
++
++	WRITE_ONCE(wusb3801->current_max, current_max);
++	WRITE_ONCE(wusb3801->psy_online, online);
++	if (wusb3801->psy)
++		power_supply_changed(wusb3801->psy);
++}
++
+ static int wusb3801_psy_get_property(struct power_supply *psy,
+ 				     enum power_supply_property psp,
+ 				     union power_supply_propval *val)
+@@ -393,16 +479,16 @@ static int wusb3801_psy_get_property(struct power_supply *psy,
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_ONLINE:
+-		val->intval = wusb3801->psy_online;
++		val->intval = READ_ONCE(wusb3801->psy_online);
+ 		break;
+ 	case POWER_SUPPLY_PROP_USB_TYPE:
+ 		val->intval = POWER_SUPPLY_USB_TYPE_C;
+ 		break;
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+-		val->intval = wusb3801->current_max;
++		val->intval = READ_ONCE(wusb3801->current_max);
+ 		break;
+ 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+-		val->intval = wusb3801->psy_online ? 5000000 : 0;
++		val->intval = READ_ONCE(wusb3801->psy_online) ? 5000000 : 0;
+ 		break;
+ 	case POWER_SUPPLY_PROP_SCOPE:
+ 		val->intval = POWER_SUPPLY_SCOPE_SYSTEM;
+@@ -414,26 +500,32 @@ static int wusb3801_psy_get_property(struct power_supply *psy,
+ 	return 0;
+ }
+ 
+-static void wusb3801_hw_update(struct wusb3801 *wusb3801)
++static int wusb3801_hw_update(struct wusb3801 *wusb3801)
+ {
+ 	struct typec_port *port = wusb3801->port;
+ 	struct device *dev = wusb3801->dev;
+ 	unsigned int partner_type, status;
+ 	unsigned int current_max;
+-	bool online, changed;
++	bool online, manage_role = !READ_ONCE(hold_role);
+ 	int ret;
+ 
+ 	ret = regmap_read(wusb3801->regmap, WUSB3801_REG_STAT, &status);
+ 	if (ret) {
+ 		dev_warn(dev, "Failed to read port status: %d\n", ret);
+-		status = 0;
++		return ret;
+ 	}
+ 	dev_dbg(dev, "status = 0x%02x\n", status);
+ 
+ 	partner_type = status & WUSB3801_STAT_PARTNER;
++	wusb3801->observed_partner_type = partner_type;
+ 	online = partner_type == WUSB3801_STAT_PARTNER_SRC;
+ 	current_max = wusb3801_current_max(status);
+ 
++	/* A failed role change must not leave the charger a stale budget. */
++	if (wusb3801->psy_online &&
++	    (!online || current_max < wusb3801->current_max))
++		wusb3801_publish_sink_budget(wusb3801, online, current_max);
++
+ 	if (partner_type == WUSB3801_STAT_PARTNER_STANDBY) {
+ 		wusb3801->patched_orientation = WUSB3801_STAT_ORIENTATION_NONE;
+ 	} else if ((status & WUSB3801_STAT_ORIENTATION) ==
+@@ -441,31 +533,40 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
+ 		   wusb3801->vendor_sub_id != WUSB3801_TEST01_VENDOR_SUB_ID) {
+ 		if (wusb3801->patched_orientation ==
+ 		    WUSB3801_STAT_ORIENTATION_NONE) {
+-			unsigned int dummy;
+-
+-			ret = wusb3801_read_cc_patch(wusb3801);
+-			if (ret > 0) {
+-				wusb3801->patched_orientation = ret;
+-				/*
+-				 * Consume the interrupt that writing TEST02
+-				 * may have generated.
+-				 */
+-				regmap_read(wusb3801->regmap,
+-					    WUSB3801_REG_INT, &dummy);
++			unsigned int dummy, new_status;
++			int orientation = wusb3801_read_cc_patch(wusb3801);
++
++			if (orientation > 0) {
++				/* A real CC change can coincide with the test-mode IRQ. */
++				ret = regmap_read(wusb3801->regmap,
++						  WUSB3801_REG_INT, &dummy);
++				if (ret)
++					return ret;
++				ret = regmap_read(wusb3801->regmap,
++						  WUSB3801_REG_STAT, &new_status);
++				if (ret)
++					return ret;
++				if (new_status != status)
++					return -EAGAIN;
++				wusb3801->patched_orientation = orientation;
+ 			}
+ 		}
+ 
+ 		status |= wusb3801->patched_orientation;
+ 	}
+ 
+-	if (!hold_role && partner_type == WUSB3801_STAT_PARTNER_SNK) {
++	if (manage_role && partner_type == WUSB3801_STAT_PARTNER_SNK) {
+ 		ret = wusb3801_vbus_enable(wusb3801);
+ 		if (ret)
+-			return;
+-	} else if (!hold_role)
+-		wusb3801_vbus_disable(wusb3801);
++			return ret;
++	} else if (manage_role) {
++		ret = wusb3801_vbus_disable(wusb3801);
++		if (ret)
++			return ret;
++	}
+ 
+-	if (partner_type != wusb3801->partner_type) {
++	if (partner_type != wusb3801->partner_type ||
++	    (wusb3801->role_sw && manage_role && !wusb3801->role_valid)) {
+ 		struct typec_partner_desc desc = {};
+ 		enum typec_data_role data_role;
+ 		enum typec_role pwr_role = wusb3801_get_default_role(wusb3801);
+@@ -489,6 +590,21 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
+ 			break;
+ 		}
+ 
++		if (wusb3801->role_sw && manage_role &&
++		    (!wusb3801->role_valid || role != wusb3801->applied_role)) {
++			ret = usb_role_switch_set_role(wusb3801->role_sw, role);
++			if (ret) {
++				dev_warn(dev, "Failed to set %s role: %d\n",
++					 usb_role_string(role), ret);
++				wusb3801->role_valid = false;
++				if (role == USB_ROLE_HOST)
++					wusb3801_vbus_disable(wusb3801);
++				return ret;
++			}
++			wusb3801->applied_role = role;
++			wusb3801->role_valid = true;
++		}
++
+ 		if (wusb3801->partner) {
+ 			typec_unregister_partner(wusb3801->partner);
+ 			wusb3801->partner = NULL;
+@@ -497,33 +613,18 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
+ 		if (partner_type != WUSB3801_STAT_PARTNER_STANDBY) {
+ 			wusb3801->partner = typec_register_partner(port, &desc);
+ 			if (IS_ERR(wusb3801->partner)) {
++				ret = PTR_ERR(wusb3801->partner);
+ 				dev_err(dev, "Failed to register partner: %ld\n",
+ 					PTR_ERR(wusb3801->partner));
+ 				wusb3801->partner = NULL;
+-				if (!hold_role)
+-					wusb3801_vbus_disable(wusb3801);
+-				return;
++				wusb3801->partner_type = ~0U;
++				return ret;
+ 			}
+ 		}
+-
+ 		data_role = pwr_role == TYPEC_SOURCE ? TYPEC_HOST : TYPEC_DEVICE;
+ 		typec_set_data_role(port, data_role);
+ 		typec_set_pwr_role(port, pwr_role);
+ 		typec_set_vconn_role(port, pwr_role);
+-
+-		if (wusb3801->role_sw && !hold_role) {
+-			ret = usb_role_switch_set_role(wusb3801->role_sw, role);
+-			if (ret) {
+-				dev_warn(dev, "Failed to set %s role: %d\n",
+-					 usb_role_string(role), ret);
+-				if (wusb3801->partner) {
+-					typec_unregister_partner(wusb3801->partner);
+-					wusb3801->partner = NULL;
+-				}
+-				wusb3801_vbus_disable(wusb3801);
+-				return;
+-			}
+-		}
+ 	}
+ 
+ 	typec_set_pwr_opmode(wusb3801->port,
+@@ -533,28 +634,50 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
+ 	typec_set_orientation(wusb3801->port,
+ 			      wusb3801_unmap_orientation(status));
+ 
+-	changed = wusb3801->psy_online != online ||
+-		  wusb3801->current_max != current_max;
+-	wusb3801->psy_online = online;
+-	wusb3801->current_max = current_max;
+-	if (wusb3801->psy && changed)
+-		power_supply_changed(wusb3801->psy);
++	wusb3801_publish_sink_budget(wusb3801, online, current_max);
+ 
+ 	wusb3801->partner_type = partner_type;
++	return 0;
+ }
+ 
+-static irqreturn_t wusb3801_irq(int irq, void *data)
++static int wusb3801_sync_status(struct wusb3801 *wusb3801)
+ {
+-	struct wusb3801 *wusb3801 = data;
+ 	unsigned int dummy;
++	int ack_err, ret;
+ 
+-	/*
+-	 * The interrupt register must be read in order to clear the IRQ,
+-	 * but all of the useful information is in the status register.
+-	 */
+-	regmap_read(wusb3801->regmap, WUSB3801_REG_INT, &dummy);
++	lockdep_assert_held(&wusb3801->lock);
++
++	/* Acknowledge the latched IRQ before sampling the current state. */
++	ack_err = regmap_read(wusb3801->regmap, WUSB3801_REG_INT, &dummy);
++	ret = wusb3801_hw_update(wusb3801);
++
++	return ret ? ret : ack_err;
++}
++
++static void wusb3801_retry_work(struct work_struct *work)
++{
++	struct wusb3801 *wusb3801 = container_of(to_delayed_work(work),
++						 struct wusb3801, retry_work);
++	int ret;
++
++	mutex_lock(&wusb3801->lock);
++	ret = wusb3801_sync_status(wusb3801);
++	if (ret && ++wusb3801->retries < WUSB3801_MAX_RETRIES)
++		queue_delayed_work(system_dfl_wq, &wusb3801->retry_work,
++				   msecs_to_jiffies(WUSB3801_RETRY_DELAY_MS));
++	mutex_unlock(&wusb3801->lock);
++}
++
++static irqreturn_t wusb3801_irq(int irq, void *data)
++{
++	struct wusb3801 *wusb3801 = data;
+ 
+-	wusb3801_hw_update(wusb3801);
++	mutex_lock(&wusb3801->lock);
++	wusb3801->retries = 0;
++	if (wusb3801_sync_status(wusb3801) != 0)
++		mod_delayed_work(system_dfl_wq, &wusb3801->retry_work,
++				 msecs_to_jiffies(WUSB3801_RETRY_DELAY_MS));
++	mutex_unlock(&wusb3801->lock);
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -577,7 +700,7 @@ static int wusb3801_probe(struct i2c_client *client)
+ 	struct wusb3801 *wusb3801;
+ 	struct power_supply_config psy_cfg = { };
+ 	const char *cap_str, *psy_name;
+-	unsigned int test01, dummy;
++	unsigned int test01;
+ 	int ret;
+ 
+ 	wusb3801 = devm_kzalloc_obj(dev, *wusb3801);
+@@ -587,6 +710,8 @@ static int wusb3801_probe(struct i2c_client *client)
+ 	i2c_set_clientdata(client, wusb3801);
+ 
+ 	wusb3801->dev = dev;
++	mutex_init(&wusb3801->lock);
++	INIT_DELAYED_WORK(&wusb3801->retry_work, wusb3801_retry_work);
+ 
+ 	wusb3801->regmap = devm_regmap_init_i2c(client, &config);
+ 	if (IS_ERR(wusb3801->regmap))
+@@ -728,10 +853,6 @@ static int wusb3801_probe(struct i2c_client *client)
+ 	 * unattached default role too, not just later attach events.
+ 	 */
+ 	wusb3801->partner_type = ~0U;
+-	wusb3801_hw_update(wusb3801);
+-
+-	/* Consume any stale interrupt from the bootloader. */
+-	regmap_read(wusb3801->regmap, WUSB3801_REG_INT, &dummy);
+ 
+ 	psy_name = devm_kasprintf(dev, GFP_KERNEL,
+ 				  "wusb3801-source-psy-%s", dev_name(dev));
+@@ -758,17 +879,29 @@ static int wusb3801_probe(struct i2c_client *client)
+ 		goto err_unregister_port;
+ 	}
+ 
++	/* Don't leave an IRQ-active port outside the policy setter's list. */
++	mutex_lock(&wusb3801_role_list_lock);
+ 	ret = request_threaded_irq(client->irq, NULL, wusb3801_irq,
+ 				   IRQF_ONESHOT, dev_name(dev), wusb3801);
++	if (!ret)
++		list_add(&wusb3801->role_list, &wusb3801_role_list);
++	mutex_unlock(&wusb3801_role_list_lock);
+ 	if (ret)
+ 		goto err_unregister_port;
+ 
++	/* Resynchronize after IRQ registration so no probe-time edge is lost. */
++	mutex_lock(&wusb3801->lock);
++	if (wusb3801_sync_status(wusb3801))
++		mod_delayed_work(system_dfl_wq, &wusb3801->retry_work,
++				 msecs_to_jiffies(WUSB3801_RETRY_DELAY_MS));
++	mutex_unlock(&wusb3801->lock);
++
+ 	fwnode_handle_put(connector);
+ 
+ 	return 0;
+ 
+ err_unregister_port:
+-	if (wusb3801->role_sw && !hold_role)
++	if (wusb3801->role_sw && !READ_ONCE(hold_role))
+ 		usb_role_switch_set_role(wusb3801->role_sw, USB_ROLE_NONE);
+ 	if (wusb3801->partner)
+ 		typec_unregister_partner(wusb3801->partner);
+@@ -784,7 +917,17 @@ static void wusb3801_remove(struct i2c_client *client)
+ {
+ 	struct wusb3801 *wusb3801 = i2c_get_clientdata(client);
+ 
++	mutex_lock(&wusb3801_role_list_lock);
++	list_del(&wusb3801->role_list);
++	mutex_unlock(&wusb3801_role_list_lock);
+ 	free_irq(client->irq, wusb3801);
++	cancel_delayed_work_sync(&wusb3801->retry_work);
++	if (wusb3801->role_sw && !READ_ONCE(hold_role)) {
++		int ret = usb_role_switch_set_role(wusb3801->role_sw, USB_ROLE_NONE);
++
++		if (ret)
++			dev_warn(wusb3801->dev, "Failed to clear USB role: %d\n", ret);
++	}
+ 
+ 	if (wusb3801->partner)
+ 		typec_unregister_partner(wusb3801->partner);

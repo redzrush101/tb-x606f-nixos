@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+// Decompiled from config/lenovo-tb-x606f-lk.dtbo (device-lenovo-tb-x606f 1-r5).
+/dts-v1/;
+
+/ {
+	fragment@0 {
+		target-path = "/chosen";
+
+		__overlay__ {
+			bootargs = "";
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+
+			framebuffer@7dfe0000 {
+				compatible = "simple-framebuffer";
+				reg = <0 0x7dfe0000 0 0x8e8000>;
+				width = <1200>;
+				height = <1920>;
+				stride = <0x1300>;
+				format = "a8r8g8b8";
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/";
+
+		__overlay__ {
+			odm {
+				led@6 {
+					compatible = "mediatek,lcd-backlight";
+					led_mode = <4>;
+					data = <1>;
+					pwm_config = <0 3 0 0 0>;
+				};
+			};
+
+			reserved-memory {
+				#address-cells = <2>;
+				#size-cells = <2>;
+				ranges;
+
+				pstore-reserved-memory@47c90000 {
+					compatible = "ramoops";
+					reg = <0 0x47c90000 0 0xe0000>;
+					console-size = <0x40000>;
+				};
+			};
+
+			scp {
+				compatible = "mediatek,scp";
+				status = "disabled";
+			};
+		};
+	};
+};

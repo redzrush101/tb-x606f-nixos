@@ -1,0 +1,275 @@
+--- a/drivers/misc/consys-init/Makefile
++++ b/drivers/misc/consys-init/Makefile
+@@ -2,4 +2,4 @@
+ asflags-y += -I$(srctree)/$(src)
+ 
+ obj-$(CONFIG_CONSYS_INIT_MT6765) += consys-mt6765.o
+-consys-mt6765-y := consys-init.o rom_patches.o
++consys-mt6765-y := consys-init.o
+--- a/drivers/misc/consys-init/consys-init.c
++++ b/drivers/misc/consys-init/consys-init.c
+@@ -8,15 +8,16 @@
+  * pinmux/drive, reset/clock, chip-ID gate, ROM_DELSEL/SW_IRQ, reset release,
+  * readiness poll and the gps_lna_state_init pinctrl state.
+  *
+- * The ROM/RAM patches are linked into this driver with .incbin (see
+- * rom_patches.S) and copied to EMI before reset deassert.  It does NOT
+- * implement WMT/STP, create /dev nodes or bring up the Wi-Fi data plane.
++ * The ROM/RAM patches are loaded from firmware files and copied to EMI
++ * before reset deassert.  This does not implement WMT/STP, create /dev
++ * nodes or bring up the Wi-Fi data plane.
+  */
+ 
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/err.h>
++#include <linux/firmware.h>
+ #include <linux/io.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+@@ -392,29 +393,18 @@
+ }
+ 
+ /*
+- * The blobs are linked into the kernel image by rom_patches.S, so probe does
+- * not depend on request_firmware(), /lib/firmware or a mounted rootfs.
+- *
+  * Vendor MT6765 path: mtk_wcn_soc_rom_patch_dwn() strips a 48-byte header,
+  * copies the body to EMI at the offset encoded in header bytes 0x19/0x1a and
+  * writes the 16-byte build timestamp to a type-specific EMI slot.  This is
+  * done before reset deassert so mcu+0x600 can reach 0x1d1e.  No STP/launcher
+  * handshake is needed for this step.
+  */
+-struct consys_rom_patch_blob {
+-	const char *name;
+-	const u8 *start;
+-	const u8 *end;
+-};
++#define CONSYS_FW_BT "mediatek/consys/soc1_0_ram_bt_1_1_hdr.bin"
++#define CONSYS_FW_WIFI "mediatek/consys/soc1_0_ram_wifi_1_1_hdr.bin"
++#define CONSYS_FW_MCU "mediatek/consys/soc1_0_ram_mcu_1_1_hdr.bin"
+ 
+-extern const u8 consys_rom_patch_bt[], consys_rom_patch_bt_end[];
+-extern const u8 consys_rom_patch_wifi[], consys_rom_patch_wifi_end[];
+-extern const u8 consys_rom_patch_mcu[], consys_rom_patch_mcu_end[];
+-
+-static const struct consys_rom_patch_blob consys_rom_patches[] = {
+-	{ "bt",   consys_rom_patch_bt,   consys_rom_patch_bt_end },
+-	{ "wifi", consys_rom_patch_wifi, consys_rom_patch_wifi_end },
+-	{ "mcu",  consys_rom_patch_mcu,  consys_rom_patch_mcu_end },
++static const char * const consys_rom_patches[] = {
++	CONSYS_FW_BT, CONSYS_FW_WIFI, CONSYS_FW_MCU,
+ };
+ 
+ static int consys_load_rom_patch(struct consys_init *c)
+@@ -422,24 +412,31 @@
+ 	int i;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(consys_rom_patches); i++) {
+-		const struct consys_rom_patch_blob *p = &consys_rom_patches[i];
+-		const u8 *data = p->start;
+-		size_t size = p->end - p->start;
++		const char *name = consys_rom_patches[i];
++		const struct firmware *fw __free(firmware) = NULL;
+ 		u8 build_time[CONSYS_ROM_PATCH_BUILD_TIME_SIZE];
+-		size_t body_len;
+ 		u32 emi_off, marker = 0;
+ 		unsigned int type;
++		size_t size, body_len;
++		const u8 *data;
++		int ret;
++
++		ret = request_firmware(&fw, name, c->dev);
++		if (ret)
++			return dev_err_probe(c->dev, ret, "missing firmware %s\n", name);
++		data = fw->data;
++		size = fw->size;
+ 
+ 		if (size < CONSYS_ROM_PATCH_HEADER_SIZE ||
+ 		    data[0x18] != 0x11 || data[0x1b] != 0xf0) {
+-			dev_err(c->dev, "%s: invalid ROM patch header\n", p->name);
++			dev_err(c->dev, "%s: invalid ROM patch header\n", name);
+ 			return -EINVAL;
+ 		}
+ 
+ 		type = data[0x1f];
+ 		if (type > 4) {
+ 			dev_err(c->dev, "%s: invalid ROM patch type %u\n",
+-				p->name, type);
++				name, type);
+ 			return -EINVAL;
+ 		}
+ 
+@@ -448,7 +445,7 @@
+ 		body_len = size - CONSYS_ROM_PATCH_HEADER_SIZE;
+ 		if ((u64)emi_off + body_len > c->emi_size) {
+ 			dev_err(c->dev, "%s: patch too big for EMI region\n",
+-				p->name);
++				name);
+ 			return -EINVAL;
+ 		}
+ 
+@@ -457,7 +454,7 @@
+ 
+ 		dev_info(c->dev,
+ 			 "ROM patch %s: type=%u emi_off=0x%x size=0x%zx build=%.16s\n",
+-			 p->name, type, emi_off, body_len, build_time);
++			 name, type, emi_off, body_len, build_time);
+ 
+ 		memcpy_toio(c->emi + emi_off,
+ 			    data + CONSYS_ROM_PATCH_HEADER_SIZE, body_len);
+@@ -793,3 +790,6 @@
+ MODULE_DESCRIPTION("Minimal MT6765 CONSYS hardware startup driver");
+ MODULE_AUTHOR("Generated from out/12-register-level-startup.md");
+ MODULE_LICENSE("GPL v2");
++MODULE_FIRMWARE(CONSYS_FW_BT);
++MODULE_FIRMWARE(CONSYS_FW_WIFI);
++MODULE_FIRMWARE(CONSYS_FW_MCU);
+--- a/drivers/misc/consys-init/rom_patches.S
++++ /dev/null
+@@ -1,41 +0,0 @@
+-// SPDX-License-Identifier: GPL-2.0
+-/*
+- * MT6765 CONSYS ROM/RAM patch blobs, linked directly into the driver.
+- *
+- * No request_firmware(), no /lib/firmware, no mounted rootfs: the driver
+- * probe runs before userland exists, so the bytes have to live in the kernel
+- * image itself.  Paths are relative to the kernel build directory.
+- */
+-	.section .rodata, "a"
+-	.balign 4
+-
+-	.globl consys_rom_patch_bt
+-	.type consys_rom_patch_bt, %object
+-consys_rom_patch_bt:
+-	.incbin "firmware/soc1_0_ram_bt_1_1_hdr.bin"
+-	.globl consys_rom_patch_bt_end
+-	.type consys_rom_patch_bt_end, %object
+-consys_rom_patch_bt_end:
+-	.size consys_rom_patch_bt, consys_rom_patch_bt_end - consys_rom_patch_bt
+-
+-	.balign 4
+-
+-	.globl consys_rom_patch_wifi
+-	.type consys_rom_patch_wifi, %object
+-consys_rom_patch_wifi:
+-	.incbin "firmware/soc1_0_ram_wifi_1_1_hdr.bin"
+-	.globl consys_rom_patch_wifi_end
+-	.type consys_rom_patch_wifi_end, %object
+-consys_rom_patch_wifi_end:
+-	.size consys_rom_patch_wifi, consys_rom_patch_wifi_end - consys_rom_patch_wifi
+-
+-	.balign 4
+-
+-	.globl consys_rom_patch_mcu
+-	.type consys_rom_patch_mcu, %object
+-consys_rom_patch_mcu:
+-	.incbin "firmware/soc1_0_ram_mcu_1_1_hdr.bin"
+-	.globl consys_rom_patch_mcu_end
+-	.type consys_rom_patch_mcu_end, %object
+-consys_rom_patch_mcu_end:
+-	.size consys_rom_patch_mcu, consys_rom_patch_mcu_end - consys_rom_patch_mcu
+--- a/drivers/misc/wifi-fwdl/Makefile
++++ b/drivers/misc/wifi-fwdl/Makefile
+@@ -5,4 +5,4 @@
+ wifi-fwdl-objs := wifi-fwdl-main.o wifi_ram_code.o wifi_patch.o
+ 
+ obj-$(CONFIG_WIFI_FWDL_MT6765_FULLMAC) += wifi-fullmac.o
+-wifi-fullmac-objs := wifi-fwdl-fullmac.o wifi_ram_code.o wifi_patch.o
++wifi-fullmac-objs := wifi-fwdl-fullmac.o
+--- a/drivers/misc/wifi-fwdl/wifi-fwdl-fullmac.c
++++ b/drivers/misc/wifi-fwdl/wifi-fwdl-fullmac.c
+@@ -9,9 +9,8 @@
+  *   fw_dl.c            tailer parse, EMI regions, DOWNLOAD_CONFIG / WIFI_START
+  *   connac.c           bus mapping and ready bits
+  *
+- * Firmware is first requested with request_firmware() from
+- * mediatek/consys/; if that fails, the .incbin fallback linked into the
+- * kernel is used.  All firmware completion is currently polled so no IRQ is
++ * Firmware is requested from mediatek/consys/.
++ * All firmware completion is currently polled so no IRQ is
+  * needed.  Once the firmware is ready the station interface is registered
+  * either through a minimal cfg80211 stub or through mac80211 when
+  * CONFIG_WFWDL_SOFTMAC is enabled.  Normal firmware commands
+@@ -245,18 +244,10 @@
+ #define TAILER_COMMON_SZ	36
+ #define TAILER_REGION_SZ	40
+ 
+-/* Loaded with request_firmware() before PDMA setup.  The files are embedded
+- * in the kernel via CONFIG_EXTRA_FIRMWARE so no mounted rootfs is required.
+- */
++/* Loaded with request_firmware() before PDMA setup. */
+ #define WFWD_PATCH_FW_NAME "mediatek/consys/soc1_0_patch_mcu_1_1_hdr.bin"
+ #define WFWD_RAM_FW_NAME "mediatek/consys/WIFI_RAM_CODE_soc1_0_1_1.bin"
+ 
+-/* Fallback images linked into the kernel when request_firmware() fails. */
+-extern const u8 wifi_ram_code[];
+-extern const u8 wifi_ram_code_end[];
+-extern const u8 wifi_patch[];
+-extern const u8 wifi_patch_end[];
+-
+ /* Set by consys-init after its own reset/ROM-patch sequence in this boot. */
+ extern bool consys_init_ready;
+ 
+@@ -815,7 +806,7 @@
+ 	u8 seq;
+ 	atomic_t mgmt_sn;
+ 	bool fw_ready;
+-	/* request_firmware() result, or NULL when the built-in fallback is used. */
++	/* Firmware held for the lifetime of the device. */
+ 	const struct firmware *patch_fw;
+ 	const struct firmware *ram_fw;
+ 	const u8 *patch_image;
+@@ -4651,36 +4642,24 @@
+ 	int ret;
+ 
+ 	ret = request_firmware(&w->patch_fw, WFWD_PATCH_FW_NAME, w->dev);
+-	if (ret) {
+-		pr_crit("WFWD: request_firmware %s failed %d, using built-in patch\n",
+-			WFWD_PATCH_FW_NAME, ret);
+-		w->patch_fw = NULL;
+-		w->patch_image = wifi_patch;
+-		w->patch_size = wifi_patch_end - wifi_patch;
+-	} else {
+-		w->patch_image = w->patch_fw->data;
+-		w->patch_size = w->patch_fw->size;
+-	}
++	if (ret)
++		return dev_err_probe(w->dev, ret, "missing firmware %s\n", WFWD_PATCH_FW_NAME);
+ 
+ 	ret = request_firmware(&w->ram_fw, WFWD_RAM_FW_NAME, w->dev);
+ 	if (ret) {
+-		pr_crit("WFWD: request_firmware %s failed %d, using built-in RAM code\n",
+-			WFWD_RAM_FW_NAME, ret);
+-		w->ram_fw = NULL;
+-		w->ram_image = wifi_ram_code;
+-		w->ram_size = wifi_ram_code_end - wifi_ram_code;
+-	} else {
+-		w->ram_image = w->ram_fw->data;
+-		w->ram_size = w->ram_fw->size;
++		wfwdl_release_firmware(w);
++		return dev_err_probe(w->dev, ret, "missing firmware %s\n", WFWD_RAM_FW_NAME);
+ 	}
+ 
++	w->patch_image = w->patch_fw->data;
++	w->patch_size = w->patch_fw->size;
++	w->ram_image = w->ram_fw->data;
++	w->ram_size = w->ram_fw->size;
+ 	ret = devm_add_action_or_reset(w->dev, wfwdl_release_firmware, w);
+ 	if (ret)
+ 		return ret;
+ 
+-	pr_crit("WFWD: firmware patch=%s/%zu ram=%s/%zu\n",
+-		w->patch_fw ? "file" : "builtin", w->patch_size,
+-		w->ram_fw ? "file" : "builtin", w->ram_size);
++	pr_crit("WFWD: firmware patch=%zu ram=%zu\n", w->patch_size, w->ram_size);
+ 	return 0;
+ }
+ 
+@@ -6393,3 +6372,5 @@
+ 
+ MODULE_LICENSE("GPL");
+ MODULE_DESCRIPTION("MT6765 CONSYS Wi-Fi cfg80211 fullmac driver (WIP)");
++MODULE_FIRMWARE(WFWD_PATCH_FW_NAME);
++MODULE_FIRMWARE(WFWD_RAM_FW_NAME);

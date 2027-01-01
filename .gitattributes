@@ -1,0 +1,2 @@
+# Keep verbatim indentation in the carried Linux hunks, including context lines.
+nix/kernel-*.patch -whitespace

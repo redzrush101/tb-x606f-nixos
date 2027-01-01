@@ -1,0 +1,55 @@
+{
+  "nodes": {
+    "linux": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798515365,
+        "narHash": "sha256-NklhyfrUzor5IYGdGQGJXRSkP941snC9MjxHl0dKftA=",
+        "type": "tarball",
+        "url": "https://codeload.github.com/Linux-Mainline-on-MT6765/linux-mt6765/tar.gz/6e1a5db499ff30df973fae5606691f67a1d33e9f"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/Linux-Mainline-on-MT6765/linux-mt6765/tar.gz/6e1a5db499ff30df973fae5606691f67a1d33e9f"
+      }
+    },
+    "mesa": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798786559,
+        "narHash": "sha256-jbBhnydVuItmAVNKwAb7x8aPRGbnYM656rZWpetBcnM=",
+        "type": "tarball",
+        "url": "https://codeload.github.com/redzrush101/mesa-tb-x606f/tar.gz/4461946b58a9eb1bad604b4ad364848d5ba7d57f"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://codeload.github.com/redzrush101/mesa-tb-x606f/tar.gz/4461946b58a9eb1bad604b4ad364848d5ba7d57f"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798703951,
+        "narHash": "sha256-nQAwnpTmcUIDa69zhFZA75nCjxIBDa08l4Eq1ZQAhQ0=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "32495c760d5d963a175b0048d9447612acc3574f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "32495c760d5d963a175b0048d9447612acc3574f",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "linux": "linux",
+        "mesa": "mesa",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
