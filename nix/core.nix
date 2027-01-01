@@ -23,7 +23,7 @@ in {
       description = "Local account for Phosh, or null to disable Phosh.";
     };
     audio.enable = lib.mkEnableOption "PipeWire and speaker routing";
-    radios.wifi = lib.mkEnableOption "Wi-Fi through NetworkManager and iwd";
+    radios.wifi = lib.mkEnableOption "Wi-Fi through NetworkManager";
     radios.bluetooth = lib.mkEnableOption "Bluetooth through BlueZ";
   };
 
@@ -68,7 +68,6 @@ in {
     })
     (lib.mkIf cfg.radios.wifi {
       networking.networkmanager.enable = true;
-      networking.networkmanager.wifi.backend = "iwd";
     })
     (lib.mkIf cfg.radios.bluetooth {
       hardware.bluetooth.enable = true;
