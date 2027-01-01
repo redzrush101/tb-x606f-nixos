@@ -1,5 +1,4 @@
-# Use the same freestanding cross compiler for the tablet and the QEMU build.
-# This separate pin is the workspace's already built AArch64 GCC toolchain.
+# Pinned freestanding AArch64 toolchain.
 { system }:
 let
   src = builtins.fetchTarball {

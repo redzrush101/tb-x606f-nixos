@@ -1,18 +1,24 @@
-# Build locally from the owner's stock extraction. Do not binary-cache this
-# output, the initrd or any system closure that contains these blobs.
-{ pkgs, source }:
-pkgs.runCommand "tb-x606f-private-firmware" {
-  preferLocalBuild = true;
-  allowSubstitutes = false;
-} ''
-  (
-    cd ${source}
-    sha256sum --strict -c ${./firmware.sha256}
-    while read -r _ path; do
-      case "$path" in
-        firmware/powervr/*) install -Dm644 "$path" "$out/lib/$path" ;;
-        *) install -Dm644 "$path" "$out/lib/firmware/mediatek/consys/''${path##*/}" ;;
-      esac
-    done < ${./firmware.sha256}
-  )
-''
+{ pkgs }:
+let
+  inherit (pkgs) lib;
+  files = lib.filter (file: file != null) (
+    map (builtins.match "([0-9a-f]{64})  (.+)") (lib.splitString "\n" (builtins.readFile ./firmware.sha256))
+  );
+  filename = file: baseNameOf (lib.last file);
+  install = file:
+    let
+      name = filename file;
+      dir = if lib.hasPrefix "firmware/powervr/" (lib.last file) then "powervr" else "mediatek/consys";
+      source = (pkgs.requireFile {
+        inherit name;
+        sha256 = lib.head file;
+        message = "Add the matching TB-X606F firmware file: nix-store --add-fixed sha256 path/to/${name}\n";
+      }).overrideAttrs { allowSubstitutes = false; };
+    in ''install -Dm644 ${source} "$out/lib/firmware/${dir}/${name}"'';
+in {
+  names = map filename files;
+  package = pkgs.runCommand "tb-x606f-private-firmware" {
+    preferLocalBuild = true;
+    allowSubstitutes = false;
+  } (lib.concatMapStringsSep "\n" install files);
+}

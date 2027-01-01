@@ -3,6 +3,8 @@ name: TB-X606F binary cache
 on:
   push:
     paths:
+      - 'flake.nix'
+      - 'flake.lock'
       - 'nix/**'
       - '.github/workflows/nixos-cache.yml'
   workflow_dispatch:
@@ -29,9 +31,8 @@ jobs:
           name: tb-x606f
           skipPush: true
       - name: Build ${{ matrix.package }}
-        working-directory: nix
         env:
-          INSTALLABLE: path:.#${{ matrix.package }}
+          INSTALLABLE: .#${{ matrix.package }}
         run: |
           nix build --no-link --no-write-lock-file --print-build-logs --print-out-paths \
             "$INSTALLABLE" > "$RUNNER_TEMP/tb-x606f-public-paths"

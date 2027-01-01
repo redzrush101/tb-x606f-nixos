@@ -1,5 +1,3 @@
-# Only the driver set changes. Pinned nixpkgs still provides libgbm,
-# libglvnd, Wayland, Phosh and application libraries.
 { pkgs, src }:
 let
   inherit (pkgs) lib;
@@ -10,8 +8,8 @@ in pkgs.stdenv.mkDerivation {
   version = "27.0.0-devel-4461946b58a";
   inherit src;
   strictDeps = true;
-  dontUseCmakeConfigure = true; # Meson may use CMake for LLVM discovery, not to configure Mesa.
-  mesonBuildDir = "../build"; # PDSC adds generated include directories by absolute path.
+  dontUseCmakeConfigure = true;
+  mesonBuildDir = "../build"; # PDSC uses absolute paths for generated headers.
   nativeBuildInputs = with pkgs; [
     bison cmake flex (lib.getBin glslang) meson ninja pkg-config wayland-scanner
     python3 python3Packages.mako python3Packages.packaging python3Packages.ply
@@ -35,7 +33,7 @@ in pkgs.stdenv.mkDerivation {
   mesonFlags = [
     "-Dauto_features=auto"
     "-Db_lto=true"
-    "-Dallow-broken-lto=true" # Explicit downstream opt-in; upstream does not support LTO.
+    "-Dallow-broken-lto=true"
     "-Db_ndebug=true"
     "-Dplatforms=wayland,x11"
     "-Dgallium-drivers=powervr,llvmpipe"

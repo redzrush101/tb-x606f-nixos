@@ -2,8 +2,7 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.tb;
-  layout = import ./layout.nix;
-  fw = import ./firmware.nix { pkgs = pkgs.buildPackages; source = cfg.stockFirmware; };
+  firmware = import ./firmware.nix { pkgs = pkgs.buildPackages; };
   ucm = pkgs.runCommand "tb-x606f-alsa-ucm" { } ''
     mkdir -p "$out/conf.d"
     cp -rs ${pkgs.alsa-ucm-conf}/share/alsa/ucm2/. "$out"
@@ -11,40 +10,40 @@ let
     cp -r ${./ucm2/conf.d/mt6765-evk} "$out/conf.d/mt6765-evk"
   '';
 in {
-  imports = [ ./board.nix ./stock-lk.nix ];
+  imports = [ (import ./board.nix { inherit kernel; }) ];
 
   options.tb = {
-    binaryCache.enable = lib.mkEnableOption "substitution from the public TB-X606F Cachix cache" // {
+    binaryCache.enable = lib.mkEnableOption "the TB-X606F Cachix cache" // {
       default = true;
     };
-    stockFirmware = lib.mkOption {
-      type = lib.types.pathInStore;
-      description = "Owner-provided stock firmware extraction (firmware/ layout in firmware.sha256). Never upload it or closures containing it to a cache.";
-    };
+    firmware.enable = lib.mkEnableOption "private PowerVR and radio firmware";
     phosh.user = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      description = "Existing local account for the Phosh session, or null for a console-only system.";
+      description = "Local account for Phosh, or null to disable Phosh.";
     };
-    audio.enable = lib.mkEnableOption "PipeWire and the tablet's ALSA speaker routing";
-    radios.wifi = lib.mkEnableOption "NetworkManager and iwd for the tablet radio";
-    radios.bluetooth = lib.mkEnableOption "BlueZ for the tablet radio";
+    audio.enable = lib.mkEnableOption "PipeWire and speaker routing";
+    radios.wifi = lib.mkEnableOption "Wi-Fi through NetworkManager and iwd";
+    radios.bluetooth = lib.mkEnableOption "Bluetooth through BlueZ";
   };
 
   config = lib.mkMerge [
     {
-      tb.rootDevice = lib.mkDefault layout.emmcRootDevice;
-      tb.kernelPackage = lib.mkDefault kernel;
-      tb.firmwareCapsule = lib.mkDefault fw;
-      tb.mesaPackage = lib.mkDefault mesa;
-      # PowerVR is built in and requests its firmware before switch-root.
-      boot.initrd.extraFirmwarePaths = [ "powervr/rogue_22.87.104.18_v1.fw" ];
+      hardware.graphics = {
+        enable = lib.mkDefault true;
+        package = mesa;
+      };
       networking = {
         nftables.enable = lib.mkDefault true;
         firewall.checkReversePath = lib.mkDefault false;
         firewall.logRefusedConnections = lib.mkDefault false;
       };
     }
+    (lib.mkIf cfg.firmware.enable {
+      nixpkgs.config.allowUnfreePackages = firmware.names;
+      hardware.firmware = [ firmware.package ];
+      boot.initrd.extraFirmwarePaths = [ "powervr/rogue_22.87.104.18_v1.fw" ];
+    })
     (lib.mkIf cfg.binaryCache.enable {
       nix.settings = {
         extra-substituters = [ "https://tb-x606f.cachix.org" ];
@@ -58,8 +57,7 @@ in {
         group = config.users.users.${cfg.phosh.user}.group;
         phocConfig.xwayland = "true";
       };
-      # Keep the Wayland IBus frontend for Stevia, not the legacy GTK3
-      # cache whose generator fails its output-reference check on this pin.
+      # Stevia uses the Wayland IBus frontend.
       i18n.inputMethod.enableGtk3 = lib.mkDefault false;
     })
     (lib.mkIf cfg.audio.enable {
@@ -77,8 +75,11 @@ in {
       hardware.bluetooth.powerOnBoot = false;
     })
     (lib.mkIf (cfg.radios.wifi || cfg.radios.bluetooth) {
-      # An early firmware hang can trigger the watchdog. Bring up the radio
-      # from the already working system and don't retry a failed load at boot.
+      assertions = [{
+        assertion = cfg.firmware.enable;
+        message = "Wi-Fi and Bluetooth require tb.firmware.enable.";
+      }];
+      # Load manually; a firmware hang can trigger the watchdog.
       systemd.services.tb-radios = {
         description = "Start the tablet Wi-Fi firmware before the Bluetooth transport";
         path = [ pkgs.coreutils pkgs.gnugrep pkgs.kmod config.systemd.package ];
@@ -92,7 +93,7 @@ in {
           set -eu
           marker=$STATE_DIRECTORY/loading
           if [ -e "$marker" ]; then
-            echo 'Previous radio load did not finish; diagnose before clearing the marker.' >&2
+            echo 'Previous radio load did not finish.' >&2
             exit 1
           fi
           touch "$marker"

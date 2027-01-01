@@ -1,4 +1,3 @@
-# Public community snapshot plus the exact downstream delta of the booted SD/eMMC kernel.
 { pkgs, src }:
 let
   inherit (pkgs) lib;
@@ -29,15 +28,13 @@ let
     "# CONFIG_RUST is not set"
     ''CONFIG_EXTRA_FIRMWARE=""''
   ] (builtins.readFile ./tb-kernel.config);
-  # The private GPU blob is supplied by the system's initrd, not compiled in.
-  # Install the normalized Kbuild config alongside the public kernel.
+  # Load GPU firmware from the initrd, not from the kernel binary.
   config = lib.listToAttrs (lib.concatMap (line:
     let match = builtins.match "(CONFIG_[^=]+)=([ym])" line;
     in lib.optional (match != null) { name = builtins.elemAt match 0; value = builtins.elemAt match 1; }
   ) (lib.splitString "\n" configText));
 in lib.makeOverridable ({ randstructSeed ? "", kernelPatches ? [ ], features ? { } }:
 let
-  # Native ARM64 Clang, on the same package set on CI and the tablet.
   kernel = pkgs.linuxManualConfig {
     inherit src config randstructSeed features;
     configfile = pkgs.writeText "tb-x606f-kernel.config" configText;

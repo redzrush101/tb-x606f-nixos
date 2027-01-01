@@ -17,7 +17,6 @@ in pkgs.runCommand "tb-x606f-lk-boot" {
     fdt_magic == 0xd00dfeed && fdt_size >= 40 && fdt_size <= 512 * 1024 - 2047 &&
     fdt_size == $(stat -Lc %s ${system}/tb-lk-dtb) ))
   gzip -9n < ${system}/kernel > kernel
-  # Linux uses its real, non-empty initrd. Only the U-Boot payload uses a dummy.
   [[ -s ${system}/initrd ]] && (( $(stat -c %s kernel) + fdt_size >= 512 * 1024 ))
   cat ${system}/tb-lk-dtb >> kernel
   mkdir -p "$out"
@@ -26,5 +25,6 @@ in pkgs.runCommand "tb-x606f-lk-boot" {
     --cmdline "$args" --kernel kernel --ramdisk ${system}/initrd -o "$out/boot.img"
   (( $(stat -c %s "$out/boot.img") <= 32 * 1024 * 1024 ))
   printf '%s\n' ${lib.escapeShellArg (toString system)} > "$out/system-path"
-  (cd "$out"; sha256sum boot.img system-path > SHA256SUMS)
+  printf '%s\n' "''${init%/init}" > "$out/profile-path"
+  (cd "$out"; sha256sum boot.img system-path profile-path > SHA256SUMS)
 ''
