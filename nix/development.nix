@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   user = config.tb.dev.sshUser;
 in
@@ -11,6 +16,34 @@ in
 
   config = lib.mkIf (user != null) {
     tb.usbNcm.enable = true;
+    zramSwap = {
+      enable = true;
+      algorithm = "zstd";
+      memoryPercent = 50;
+    };
+    services.earlyoom = {
+      enable = true;
+      freeMemThreshold = 10;
+      freeMemKillThreshold = 5;
+      freeSwapThreshold = 10;
+      freeSwapKillThreshold = 5;
+      extraArgs = [
+        "--avoid"
+        "^(systemd|sshd|phoc|phosh)$"
+      ];
+    };
+    environment.systemPackages = with pkgs; [
+      glmark2
+      grim
+      mesa-demos
+      python3
+      vkmark
+      vulkan-tools
+      weston
+      wlr-randr
+      wlrctl
+      wtype
+    ];
     networking = {
       useNetworkd = true;
       usePredictableInterfaceNames = false;
