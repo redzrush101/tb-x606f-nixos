@@ -64,6 +64,12 @@ in
       networkmanager.unmanaged = [ "interface-name:usb0" ];
     };
     systemd = {
+      # Keep the USB-only dev link available even to an already-running desktop
+      # that has not reloaded the locked dconf settings.
+      targets = {
+        sleep.enable = false;
+        suspend.enable = false;
+      };
       network = {
         wait-online.enable = false;
         networks."20-tb-ncm" = {
