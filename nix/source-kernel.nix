@@ -1,7 +1,7 @@
 { pkgs, src }:
 let
   inherit (pkgs) lib;
-  llvm = pkgs.llvmPackages;
+  llvm = pkgs.rustc.llvmPackages;
   tools = llvm.llvm;
   version = "7.4.0";
   modDirVersion = "${version}-tb-x606f-nixos";
@@ -17,6 +17,7 @@ let
     OBJCOPY = "${tools}/bin/llvm-objcopy";
     OBJDUMP = "${tools}/bin/llvm-objdump";
     READELF = "${tools}/bin/llvm-readelf";
+    LLVM_LINK = "${tools}/bin/llvm-link";
     HOSTLDFLAGS = "-Wl,-rpath,${lib.getLib pkgs.openssl}/lib";
   };
 
@@ -116,6 +117,8 @@ lib.makeOverridable (
     postInstall = old.postInstall + ''
       install -m644 "$buildRoot/.config" "$out/config"
       grep -Fxq 'CONFIG_EXTRA_FIRMWARE=""' "$out/config"
+      grep -Fxq 'CONFIG_RUST=y' "$out/config"
+      grep -Fxq 'CONFIG_ANDROID_BINDER_IPC_RUST=y' "$out/config"
     '';
   })
 ) { }

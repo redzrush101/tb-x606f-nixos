@@ -134,7 +134,15 @@ in
       assertions =
         map
           (check: {
-            assertion = check.assertion kernel.config;
+            assertion =
+              check.assertion kernel.config
+              || (
+                builtins.elem check.configLine [
+                  "CONFIG_ANDROID_BINDER_IPC=y"
+                  "CONFIG_ANDROID_BINDERFS=y"
+                ]
+                && kernel.config.isEnabled "ANDROID_BINDER_IPC_RUST"
+              );
             inherit (check) message;
           })
           (

@@ -4,7 +4,9 @@
 CONFIG_LOCALVERSION="-tb-x606f-nixos"
 CONFIG_EXTRA_FIRMWARE=""
 CONFIG_EXTRA_FIRMWARE_DIR="/lib/firmware"
-# CONFIG_RUST is not set
+# Linux 7.4 binder + binderfs (rust_binderfs) is Rust-only and needed by Waydroid.
+CONFIG_RUST=y
+CONFIG_ANDROID_BINDER_IPC_RUST=y
 CONFIG_DEBUG_INFO_NONE=y
 # CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT is not set
 CONFIG_LTO_CLANG_THIN=y
