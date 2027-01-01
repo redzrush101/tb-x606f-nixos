@@ -13,6 +13,10 @@ permissions:
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ['kernel^*', 'mesa-ge8320']
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     steps:
@@ -24,13 +28,14 @@ jobs:
         with:
           name: tb-x606f
           skipPush: true
-      - name: Build the public ARM64 packages
+      - name: Build ${{ matrix.package }}
         working-directory: nix
+        env:
+          INSTALLABLE: path:.#${{ matrix.package }}
         run: |
-          nix build --dry-run --no-write-lock-file 'path:.#kernel^*' 'path:.#mesa-ge8320'
-          nix build --no-write-lock-file --print-build-logs --print-out-paths \
-            'path:.#kernel^*' 'path:.#mesa-ge8320' > "$RUNNER_TEMP/tb-x606f-public-paths"
-      - name: Publish only the kernel and Mesa closures
+          nix build --no-link --no-write-lock-file --print-build-logs --print-out-paths \
+            "$INSTALLABLE" > "$RUNNER_TEMP/tb-x606f-public-paths"
+      - name: Publish the closure
         if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}

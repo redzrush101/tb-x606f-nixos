@@ -4,6 +4,7 @@
 let
   inherit (pkgs) lib;
   llvm = pkgs.mesa.llvmPackages;
+  gcc = "${lib.getBin pkgs.stdenv.cc.cc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc";
 in pkgs.stdenv.mkDerivation {
   pname = "mesa-tb-x606f";
   version = "27.0.0-devel-4461946b58a";
@@ -29,6 +30,7 @@ in pkgs.stdenv.mkDerivation {
   '';
   preConfigure = ''
     export PATH=${lib.getDev llvm.libllvm}/bin:$PATH
+    export AR=${gcc}-ar NM=${gcc}-nm RANLIB=${gcc}-ranlib
   '';
   mesonFlags = [
     "-Dauto_features=auto"
