@@ -11,6 +11,10 @@ CONFIG_LTO_CLANG_THIN=y
 # CONFIG_LTO_NONE is not set
 
 # ARM64 memory model & zram
+# NixOS greps this fragment (kernel.configfile) for the two ASLR limits; Kconfig
+# derives the same values from VA_BITS_39, and the build fails without them here.
+CONFIG_ARCH_MMAP_RND_BITS_MAX=24
+CONFIG_ARCH_MMAP_RND_COMPAT_BITS_MAX=16
 CONFIG_ARM64_VA_BITS_39=y
 # CONFIG_ARM64_VA_BITS_48 is not set
 # CONFIG_ARM64_MTE is not set
