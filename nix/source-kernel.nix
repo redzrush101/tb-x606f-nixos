@@ -3,6 +3,8 @@ let
   inherit (pkgs) lib;
   llvm = pkgs.llvmPackages;
   tools = llvm.llvm;
+  version = "7.4.0";
+  modDirVersion = "${version}-tb-x606f-nixos";
   flags = lib.mapAttrsToList (k: v: "${k}=${v}") {
     ARCH = "arm64";
     LLVM = "1";
@@ -17,34 +19,40 @@ let
     READELF = "${tools}/bin/llvm-readelf";
     HOSTLDFLAGS = "-Wl,-rpath,${lib.getLib pkgs.openssl}/lib";
   };
-  configText =
-    builtins.replaceStrings
-      [
-        ''CONFIG_LOCALVERSION="-mt6765"''
-        "CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT=y"
-        "CONFIG_RUST=y"
-        ''CONFIG_EXTRA_FIRMWARE="powervr/rogue_22.87.104.18_v1.fw"''
-      ]
-      [
-        ''CONFIG_LOCALVERSION="-tb-x606f-nixos"''
-        "CONFIG_DEBUG_INFO_NONE=y"
-        "# CONFIG_RUST is not set"
-        ''CONFIG_EXTRA_FIRMWARE=""''
-      ]
-      (builtins.readFile ./tb-kernel.config);
-  # Load GPU firmware from the initrd, not from the kernel binary.
-  config = lib.listToAttrs (
-    lib.concatMap (
-      line:
-      let
-        match = builtins.match "(CONFIG_[^=]+)=([ym])" line;
-      in
-      lib.optional (match != null) {
-        name = builtins.elemAt match 0;
-        value = builtins.elemAt match 1;
-      }
-    ) (lib.splitString "\n" configText)
-  );
+
+  parseConfig =
+    text:
+    lib.listToAttrs (
+      lib.concatMap (
+        line:
+        let
+          setMatch = builtins.match "(CONFIG_[^=]+)=([ym])" line;
+          unsetMatch = builtins.match "# (CONFIG_[^ ]+) is not set" line;
+        in
+        if setMatch != null then
+          [
+            {
+              name = builtins.elemAt setMatch 0;
+              value = builtins.elemAt setMatch 1;
+            }
+          ]
+        else if unsetMatch != null then
+          [
+            {
+              name = builtins.elemAt unsetMatch 0;
+              value = "n";
+            }
+          ]
+        else
+          [ ]
+      ) (lib.splitString "\n" text)
+    );
+
+  defconfig = "${src}/arch/arm64/configs/mt6765_defconfig";
+  fragment = ./tb-kernel.fragment;
+  mergedConfig =
+    parseConfig (builtins.readFile defconfig) // parseConfig (builtins.readFile fragment);
+  config = lib.filterAttrs (_: v: v != "n") mergedConfig;
 in
 lib.makeOverridable (
   {
@@ -59,13 +67,13 @@ lib.makeOverridable (
         config
         randstructSeed
         features
+        version
+        modDirVersion
         ;
-      configfile = pkgs.writeText "tb-x606f-kernel.config" configText;
+      configfile = fragment;
       target = "Image";
       buildDTBs = true;
       pname = "linux-tb-x606f";
-      version = "7.4.0";
-      modDirVersion = "7.4.0-tb-x606f-nixos";
       kernelPatches = [
         {
           name = "tb-x606f-reviewed-delta";
@@ -86,6 +94,25 @@ lib.makeOverridable (
       llvm.lld
       tools
     ];
+    configurePhase = ''
+      runHook preConfigure
+
+      export buildRoot="$NIX_BUILD_TOP/build"
+      mkdir -- "$buildRoot"
+
+      scripts/kconfig/merge_config.sh -m -O "$buildRoot" \
+        arch/arm64/configs/mt6765_defconfig ${fragment}
+      make "''${makeFlags[@]}" olddefconfig
+
+      runHook postConfigure
+
+      make "''${makeFlags[@]}" include/config/kernel.release
+      actualModDirVersion="$(cat "$buildRoot/include/config/kernel.release")"
+      if [ "$actualModDirVersion" != "${modDirVersion}" ]; then
+        echo "Error: modDirVersion ${modDirVersion} specified in the Nix expression is wrong, it should be: $actualModDirVersion"
+        exit 1
+      fi
+    '';
     postInstall = old.postInstall + ''
       install -m644 "$buildRoot/.config" "$out/config"
       grep -Fxq 'CONFIG_EXTRA_FIRMWARE=""' "$out/config"
