@@ -1,19 +1,13 @@
 { config, lib, ... }:
-let cfg = config.tb.dev;
+let user = config.tb.dev.sshUser;
 in {
-  options.tb.dev = {
-    enable = lib.mkEnableOption "SSH over direct USB";
-    sshUser = lib.mkOption {
-      type = lib.types.str;
-      description = "Local account allowed to use USB SSH.";
-    };
-    packages = lib.mkOption {
-      type = lib.types.listOf lib.types.package;
-      default = [ ];
-      description = "Extra development packages.";
-    };
+  options.tb.dev.sshUser = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = "Local account allowed to use SSH over direct USB NCM, or null to disable.";
   };
-  config = lib.mkIf cfg.enable {
+
+  config = lib.mkIf (user != null) {
     tb.usbNcm.enable = true;
     networking = {
       useNetworkd = true;
@@ -41,10 +35,9 @@ in {
         PasswordAuthentication = false;
         KbdInteractiveAuthentication = false;
         PermitRootLogin = "no";
-        AllowUsers = [ cfg.sshUser ];
+        AllowUsers = [ user ];
       };
     };
     systemd.sockets.sshd.socketConfig.FreeBind = true;
-    environment.systemPackages = cfg.packages;
   };
 }

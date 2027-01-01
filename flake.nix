@@ -39,10 +39,8 @@
       );
 
       nixosModules = {
-        default.imports = [ self.nixosModules.board self.nixosModules.uboot ];
-        board = import ./nix/core.nix { inherit (drivers) kernel; mesa = drivers.mesa-ge8320; };
+        default = import ./nix/module.nix { inherit (drivers) kernel; mesa = drivers.mesa-ge8320; };
         development = import ./nix/development.nix;
-        uboot = import ./nix/uboot/nixos.nix;
       };
 
       nixosConfigurations.tb-x606f = nixpkgs.lib.nixosSystem {

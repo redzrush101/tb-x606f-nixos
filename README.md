@@ -1,6 +1,6 @@
 # Lenovo TB-X606F on NixOS
 
-NixOS for the TB-X606F with U-Boot, PowerVR Mesa and a tablet kernel. The root defaults to eMMC userdata; the flake does not format it.
+NixOS flake for the Lenovo Tab M10 FHD Plus (TB-X606F) with U-Boot extlinux, PowerVR GE8320 Mesa, and a tablet kernel. Root defaults to eMMC `userdata`; the flake never formats disks.
 
 ```nix
 {
@@ -13,14 +13,27 @@ NixOS for the TB-X606F with U-Boot, PowerVR Mesa and a tablet kernel. The root d
 }
 ```
 
-In `tablet.nix`, set `system.stateVersion`, users and SSH keys as usual. Set `tb.phosh.user` and `tb.audio.enable` for Phosh and audio. For SSH over USB, import `nixosModules.development` too and set `tb.dev.enable` and `tb.dev.sshUser`.
+Use stock NixOS options in `tablet.nix` for `system.stateVersion`, users, SSH keys, `services.desktopManager.phosh`, `services.pipewire`, `networking.networkmanager`, and `hardware.bluetooth` (the board module wires the tablet's Phosh defaults, ALSA UCM2 profile, and manual `tb-radios` unit automatically). For SSH over direct USB NCM (`172.16.42.1`), also import `nixosModules.development` and set `tb.dev.sshUser`.
 
-Run `cachix use tb-x606f` on the build machine for the ARM64 kernel and Mesa. Update Mesa with `nix flake update mesa`.
+## Binary cache and updates
 
-For GPU acceleration and radios, see [`nix/firmware.sha256`](nix/firmware.sha256). The radio files come from the stock vendor image; the GPU needs the Linux PowerVR blob, not Android's `rgx.fw`. Run `nix-store --add-fixed sha256 path/to/file` for each matching file on the build machine, then set `tb.firmware.enable = true`. Keep the firmware and any images or systems containing it out of public caches.
+The module enables `tb-x606f.cachix.org` by default (`tb.binaryCache.enable`) for the ARM64 kernel and Mesa. Update Mesa with `nix flake update mesa`.
 
-Set `tb.radios.wifi` or `tb.radios.bluetooth` to enable the services, then start `tb-radios` manually with `systemctl`.
+## Private firmware
 
-On the tablet, run `sudo nixos-rebuild boot --flake .#tablet` from your configuration and reboot. NixOS writes `/boot/extlinux/extlinux.conf`.
+GPU acceleration and radios need 6 private firmware files listed with their SHA-256 hashes in [`nix/firmware.sha256`](nix/firmware.sha256): the 5 MediaTek CONSYS files from the stock vendor image and the Linux PowerVR `rogue_22.87.104.18_v1.fw` blob (not Android's `rgx.fw`).
 
-`nix build .#boot-image` builds the U-Boot `result/boot.img` for the boot partition. Rebuild and reflash it if the kernel's board device tree changes: Linux receives the tree from LK, not from extlinux. Keep the previous boot image for USB recovery.
+Add each file once to the build machine's Nix store (they are never copied into Git or pushed to public caches):
+
+```sh
+nix-store --add-fixed sha256 /path/to/rogue_22.87.104.18_v1.fw
+# Repeat for the 5 files under mediatek/consys/ in nix/firmware.sha256
+```
+
+Then set `tb.firmware.enable = true`. With NetworkManager or Bluetooth enabled, start radios manually via `sudo systemctl start tb-radios`.
+
+## Deploy and U-Boot
+
+On the tablet, run `sudo nixos-rebuild boot --flake .#tablet` and reboot. NixOS writes `/boot/extlinux/extlinux.conf`.
+
+`nix build .#boot-image` builds `result/boot.img` (U-Boot wrapped for LK). Rebuild and reflash `boot` only when U-Boot or the kernel device tree changes; keep a working backup image for USB recovery.

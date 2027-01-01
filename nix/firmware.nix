@@ -1,24 +1,23 @@
 { pkgs }:
 let
   inherit (pkgs) lib;
-  files = lib.filter (file: file != null) (
+  entries = lib.filter (m: m != null) (
     map (builtins.match "([0-9a-f]{64})  (.+)") (lib.splitString "\n" (builtins.readFile ./firmware.sha256))
   );
-  filename = file: baseNameOf (lib.last file);
-  install = file:
+  install = entry:
     let
-      name = filename file;
-      dir = if lib.hasPrefix "firmware/powervr/" (lib.last file) then "powervr" else "mediatek/consys";
+      rel = lib.last entry;
+      name = baseNameOf rel;
       source = (pkgs.requireFile {
         inherit name;
-        sha256 = lib.head file;
-        message = "Add the matching TB-X606F firmware file: nix-store --add-fixed sha256 path/to/${name}\n";
+        sha256 = lib.head entry;
+        message = "Add TB-X606F firmware to the Nix store: nix-store --add-fixed sha256 path/to/${name}\n";
       }).overrideAttrs { allowSubstitutes = false; };
-    in ''install -Dm644 ${source} "$out/lib/firmware/${dir}/${name}"'';
+    in ''install -Dm644 ${source} "$out/lib/firmware/${rel}"'';
 in {
-  names = map filename files;
+  names = map (entry: baseNameOf (lib.last entry)) entries;
   package = pkgs.runCommand "tb-x606f-private-firmware" {
     preferLocalBuild = true;
     allowSubstitutes = false;
-  } (lib.concatMapStringsSep "\n" install files);
+  } (lib.concatMapStringsSep "\n" install entries);
 }
