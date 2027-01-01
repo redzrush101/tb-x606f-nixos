@@ -184,6 +184,22 @@ in
       services.desktopManager.phosh.phocConfig.xwayland = lib.mkDefault "true";
       # Stevia uses the Wayland IBus frontend.
       i18n.inputMethod.enableGtk3 = lib.mkDefault false;
+      # Stevia 0.59 requires ext-data-control-v1, which Phoc 0.54 lacks.
+      # Squeekboard only needs the older globals Phoc 0.54 provides.
+      systemd.user.services."mobi.phosh.OSK" = {
+        description = "Squeekboard on-screen keyboard";
+        after = [ "gnome-session-initialized.target" ];
+        partOf = [ "mobi.phosh.OSK.target" ];
+        serviceConfig = {
+          Slice = "session.slice";
+          Type = "dbus";
+          BusName = "sm.puri.OSK0";
+          ExecStart = "${pkgs.squeekboard}/bin/squeekboard";
+          Restart = "on-failure";
+          RestartSec = 1;
+          TimeoutStopSec = 5;
+        };
+      };
     })
     (lib.mkIf config.services.pipewire.enable {
       environment.sessionVariables.ALSA_CONFIG_UCM2 = toString ucm;
