@@ -72,7 +72,7 @@ pkgs.stdenv.mkDerivation {
     "-Dallow-broken-lto=true"
     "-Db_ndebug=true"
     "-Dplatforms=wayland,x11"
-    "-Dgallium-drivers=powervr,llvmpipe"
+    "-Dgallium-drivers=powervr,zink,llvmpipe"
     "-Dvulkan-drivers=imagination"
     "-Dvulkan-layers="
     "-Dglvnd=enabled"
@@ -92,6 +92,10 @@ pkgs.stdenv.mkDerivation {
     for json in "$out"/share/glvnd/egl_vendor.d/*.json; do
       substituteInPlace "$json" --replace-fail '"libEGL_' '"'"$out"'/lib/libEGL_'
     done
+  '';
+  postFixup = ''
+    # Zink dlopens libvulkan.so.1 at runtime, after shrink-rpath runs.
+    patchelf --add-rpath ${pkgs.vulkan-loader}/lib "$out"/lib/libgallium*.so
   '';
   passthru.commit = src.rev;
   meta = {
