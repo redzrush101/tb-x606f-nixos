@@ -1,19 +1,17 @@
-{ system, kernel }:
+{ pkgs, src, kernel }:
 let
-  tools = import ./toolchain.nix { inherit system; };
-  inherit (tools) pkgs;
-  rev = "ca20aed840e239b8692d98aa5352e71d55f75d47";
+  cc =
+    if pkgs.stdenv.hostPlatform.isAarch64 then pkgs.stdenv.cc
+    else pkgs.pkgsCross.aarch64-multiplatform.stdenv.cc;
   uboot = pkgs.stdenv.mkDerivation {
     pname = "tb-x606f-uboot";
-    version = "2027.01-rc1-${builtins.substring 0 12 rev}";
-    src = pkgs.fetchgit {
-      name = "u-boot-mt6765-source";
-      url = "https://github.com/Linux-Mainline-on-MT6765/u-boot-mt6765.git";
-      inherit rev;
-      hash = "sha256-jpViSBYazHmMl+6ytIzTe+q/w8V8ruy2NcVY5u7wgR8=";
-    };
-    nativeBuildInputs = tools.nativeBuildInputs ++ [ tools.cc ];
-    CROSS_COMPILE = tools.crossCompile;
+    version = "2027.01-rc1-${builtins.substring 0 12 src.rev}";
+    inherit src;
+    nativeBuildInputs = with pkgs; [
+      bc bison dtc flex gnutls openssl perl pkg-config swig cc
+      (python3.withPackages (p: [ p.libfdt p.pyelftools p.setuptools ]))
+    ];
+    CROSS_COMPILE = "${cc}/bin/${cc.targetPrefix}";
     SOURCE_DATE_EPOCH = "1798805079";
     enableParallelBuilding = true;
     hardeningDisable = [ "all" ];
@@ -40,7 +38,7 @@ let
       nativeBuildInputs = with pkgs; [ android-tools cpio dtc gzip ];
     } ''
       image=${uboot}/share/tb-x606f/u-boot.bin
-      dtc -q -@ -I dts -O dtb -o lk.dtbo ${../lk-overlay.dtso}
+      dtc -q -@ -I dts -O dtb -o lk.dtbo ${./lk-overlay.dtso}
       fdtoverlay -i ${kernel}/dtbs/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dtb -o board.dtb lk.dtbo
 
       read -r arm_magic < <(od --endian=little -An -tx4 -j56 -N4 "$image")

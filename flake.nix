@@ -10,20 +10,32 @@
       url = "github:redzrush101/mesa-tb-x606f/ge8320-performance";
       flake = false;
     };
+    uboot = {
+      url = "github:Linux-Mainline-on-MT6765/u-boot-mt6765/ca20aed840e239b8692d98aa5352e71d55f75d47";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs, linux, mesa }:
+  outputs = { self, nixpkgs, linux, mesa, uboot }:
     let
       arm = "aarch64-linux";
-      pkgs = nixpkgs.legacyPackages.${arm};
+      armPkgs = nixpkgs.legacyPackages.${arm};
       drivers = {
-        kernel = import ./nix/source-kernel.nix { inherit pkgs; src = linux; };
-        mesa-ge8320 = import ./nix/mesa.nix { inherit pkgs; src = mesa; };
+        kernel = import ./nix/source-kernel.nix { pkgs = armPkgs; src = linux; };
+        mesa-ge8320 = import ./nix/mesa.nix { pkgs = armPkgs; src = mesa; };
+      };
+      mkUboot = system: import ./nix/uboot.nix {
+        pkgs = nixpkgs.legacyPackages.${system};
+        src = uboot;
+        inherit (drivers) kernel;
       };
     in {
       packages = nixpkgs.lib.genAttrs [ arm "x86_64-linux" ] (system:
-        let uboot = import ./nix/uboot { inherit system; inherit (drivers) kernel; };
-        in drivers // { inherit uboot; boot-image = uboot.bootImage; }
+        let u = mkUboot system;
+        in nixpkgs.lib.optionalAttrs (system == arm) drivers // {
+          uboot = u;
+          boot-image = u.bootImage;
+        }
       );
 
       nixosModules = {

@@ -50,7 +50,25 @@
       "inputs": {
         "linux": "linux",
         "mesa": "mesa",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "uboot": "uboot"
+      }
+    },
+    "uboot": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798805835,
+        "narHash": "sha256-X1gVx2oEt8DIf4y8+sgk6jcdtTvfTD7Zh5SWui3B1bQ=",
+        "owner": "Linux-Mainline-on-MT6765",
+        "repo": "u-boot-mt6765",
+        "rev": "ca20aed840e239b8692d98aa5352e71d55f75d47",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Linux-Mainline-on-MT6765",
+        "repo": "u-boot-mt6765",
+        "rev": "ca20aed840e239b8692d98aa5352e71d55f75d47",
+        "type": "github"
       }
     }
   },
