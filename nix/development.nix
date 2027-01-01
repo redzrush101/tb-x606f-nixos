@@ -16,6 +16,19 @@ in
 
   config = lib.mkIf (user != null) {
     tb.usbNcm.enable = true;
+    # gsd-power's idle suspend disconnects the USB-only dev session.
+    programs.dconf = {
+      enable = true;
+      profiles.user.databases = [
+        {
+          lockAll = true;
+          settings."org/gnome/settings-daemon/plugins/power" = {
+            sleep-inactive-ac-type = "nothing";
+            sleep-inactive-battery-type = "nothing";
+          };
+        }
+      ];
+    };
     zramSwap = {
       enable = true;
       algorithm = "zstd";
