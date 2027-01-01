@@ -5,7 +5,7 @@ let
   gcc = "${lib.getBin pkgs.stdenv.cc.cc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc";
 in pkgs.stdenv.mkDerivation {
   pname = "mesa-tb-x606f";
-  version = "27.0.0-devel-4461946b58a";
+  version = "${lib.removeSuffix "\n" (builtins.readFile "${src}/VERSION")}-${builtins.substring 0 11 src.rev}";
   inherit src;
   strictDeps = true;
   dontUseCmakeConfigure = true;
@@ -57,7 +57,7 @@ in pkgs.stdenv.mkDerivation {
       substituteInPlace "$json" --replace-fail '"libEGL_' '"'"$out"'/lib/libEGL_'
     done
   '';
-  passthru.commit = "4461946b58a9eb1bad604b4ad364848d5ba7d57f";
+  passthru.commit = src.rev;
   meta = {
     description = "Mesa PowerVR GE8320 drivers for the Lenovo TB-X606F";
     homepage = "https://github.com/redzrush101/mesa-tb-x606f";

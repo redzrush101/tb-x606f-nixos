@@ -18,12 +18,16 @@
       "locked": {
         "lastModified": 1798786559,
         "narHash": "sha256-jbBhnydVuItmAVNKwAb7x8aPRGbnYM656rZWpetBcnM=",
-        "type": "tarball",
-        "url": "https://codeload.github.com/redzrush101/mesa-tb-x606f/tar.gz/4461946b58a9eb1bad604b4ad364848d5ba7d57f"
+        "owner": "redzrush101",
+        "repo": "mesa-tb-x606f",
+        "rev": "4461946b58a9eb1bad604b4ad364848d5ba7d57f",
+        "type": "github"
       },
       "original": {
-        "type": "tarball",
-        "url": "https://codeload.github.com/redzrush101/mesa-tb-x606f/tar.gz/4461946b58a9eb1bad604b4ad364848d5ba7d57f"
+        "owner": "redzrush101",
+        "ref": "ge8320-performance",
+        "repo": "mesa-tb-x606f",
+        "type": "github"
       }
     },
     "nixpkgs": {

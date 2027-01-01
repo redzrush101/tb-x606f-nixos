@@ -7,7 +7,7 @@
       flake = false;
     };
     mesa = {
-      url = "tarball+https://codeload.github.com/redzrush101/mesa-tb-x606f/tar.gz/4461946b58a9eb1bad604b4ad364848d5ba7d57f";
+      url = "github:redzrush101/mesa-tb-x606f/ge8320-performance";
       flake = false;
     };
   };
@@ -21,15 +21,15 @@
         mesa-ge8320 = import ./nix/mesa.nix { inherit pkgs; src = mesa; };
       };
     in {
-      packages = nixpkgs.lib.genAttrs [ arm "x86_64-linux" ] (system: drivers // {
-        uboot = import ./nix/uboot { inherit system; };
-      });
+      packages = nixpkgs.lib.genAttrs [ arm "x86_64-linux" ] (system:
+        let uboot = import ./nix/uboot { inherit system; inherit (drivers) kernel; };
+        in drivers // { inherit uboot; boot-image = uboot.bootImage; }
+      );
 
       nixosModules = {
-        default.imports = [ self.nixosModules.board self.nixosModules.stockLk ];
+        default.imports = [ self.nixosModules.board self.nixosModules.uboot ];
         board = import ./nix/core.nix { inherit (drivers) kernel; mesa = drivers.mesa-ge8320; };
         development = import ./nix/development.nix;
-        stockLk = import ./nix/stock-lk.nix;
         uboot = import ./nix/uboot/nixos.nix;
       };
 

@@ -5,7 +5,10 @@ on:
     paths:
       - 'flake.nix'
       - 'flake.lock'
-      - 'nix/**'
+      - 'nix/source-kernel.nix'
+      - 'nix/tb-kernel.config'
+      - 'nix/kernel-*.patch'
+      - 'nix/mesa.nix'
       - '.github/workflows/nixos-cache.yml'
   workflow_dispatch:
 

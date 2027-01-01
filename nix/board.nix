@@ -34,6 +34,8 @@ in {
       blacklistedKernelModules = [ "stp" "consys-mt6765" "wifi-fullmac" "stp_btif_serdev" "stp_btif" "stp_bt" ];
       initrd = {
         includeDefaultModules = lib.mkDefault false;
+        # Storage and USB are built in; this kernel has no efivarfs.
+        availableKernelModules = lib.mkForce [ ];
         systemd = {
           tpm2.enable = lib.mkDefault false;
           storePaths = lib.optional cfg.usbNcm.enable gadget;
@@ -66,6 +68,5 @@ in {
       assertion = pkgs.stdenv.hostPlatform.system == "aarch64-linux";
       message = "TB-X606F requires aarch64-linux.";
     }];
-    system.build.tbBaseDtb = "${kernel}/dtbs/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dtb";
   };
 }
