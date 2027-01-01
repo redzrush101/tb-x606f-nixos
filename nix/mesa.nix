@@ -3,23 +3,59 @@ let
   inherit (pkgs) lib;
   llvm = pkgs.mesa.llvmPackages;
   gcc = "${lib.getBin pkgs.stdenv.cc.cc}/bin/${pkgs.stdenv.cc.targetPrefix}gcc";
-in pkgs.stdenv.mkDerivation {
+in
+pkgs.stdenv.mkDerivation {
   pname = "mesa-tb-x606f";
-  version = "${lib.removeSuffix "\n" (builtins.readFile "${src}/VERSION")}-${builtins.substring 0 11 src.rev}";
+  version = "${lib.removeSuffix "\n" (builtins.readFile "${src}/VERSION")}-${
+    builtins.substring 0 11 src.rev
+  }";
   inherit src;
   strictDeps = true;
   dontUseCmakeConfigure = true;
   mesonBuildDir = "../build"; # PDSC uses absolute paths for generated headers.
   nativeBuildInputs = with pkgs; [
-    bison cmake flex (lib.getBin glslang) meson ninja pkg-config wayland-scanner
-    python3 python3Packages.mako python3Packages.packaging python3Packages.ply
-    python3Packages.pycparser python3Packages.pyyaml
+    bison
+    cmake
+    flex
+    (lib.getBin glslang)
+    meson
+    ninja
+    pkg-config
+    wayland-scanner
+    python3
+    python3Packages.mako
+    python3Packages.packaging
+    python3Packages.ply
+    python3Packages.pycparser
+    python3Packages.pyyaml
   ];
   buildInputs = with pkgs; [
-    elfutils expat libdrm libgbm libglvnd libx11 libxcb libxext libxfixes
-    libxrandr libxshmfence libxxf86vm libxcb-keysyms libdisplay-info spirv-tools
-    spirv-llvm-translator udev vulkan-loader wayland wayland-protocols xorgproto zlib zstd
-    llvm.clang llvm.clang-unwrapped llvm.libllvm
+    elfutils
+    expat
+    libdrm
+    libgbm
+    libglvnd
+    libx11
+    libxcb
+    libxext
+    libxfixes
+    libxrandr
+    libxshmfence
+    libxxf86vm
+    libxcb-keysyms
+    libdisplay-info
+    spirv-tools
+    spirv-llvm-translator
+    udev
+    vulkan-loader
+    wayland
+    wayland-protocols
+    xorgproto
+    zlib
+    zstd
+    llvm.clang
+    llvm.clang-unwrapped
+    llvm.libllvm
   ];
   postPatch = ''
     # Clang and LLVM are separate Nix outputs; Mesa searches LLVM's libdir.

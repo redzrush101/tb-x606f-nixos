@@ -16,35 +16,61 @@
     };
   };
 
-  outputs = { self, nixpkgs, linux, mesa, uboot }:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      linux,
+      mesa,
+      uboot,
+    }:
     let
       arm = "aarch64-linux";
       armPkgs = nixpkgs.legacyPackages.${arm};
       drivers = {
-        kernel = import ./nix/source-kernel.nix { pkgs = armPkgs; src = linux; };
-        mesa-ge8320 = import ./nix/mesa.nix { pkgs = armPkgs; src = mesa; };
+        kernel = import ./nix/source-kernel.nix {
+          pkgs = armPkgs;
+          src = linux;
+        };
+        mesa-ge8320 = import ./nix/mesa.nix {
+          pkgs = armPkgs;
+          src = mesa;
+        };
       };
-      mkUboot = system: import ./nix/uboot.nix {
-        pkgs = nixpkgs.legacyPackages.${system};
-        src = uboot;
-        inherit (drivers) kernel;
-      };
-    in {
-      packages = nixpkgs.lib.genAttrs [ arm "x86_64-linux" ] (system:
-        let u = mkUboot system;
-        in nixpkgs.lib.optionalAttrs (system == arm) drivers // {
+      mkUboot =
+        system:
+        import ./nix/uboot.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          src = uboot;
+          inherit (drivers) kernel;
+        };
+    in
+    {
+      packages = nixpkgs.lib.genAttrs [ arm "x86_64-linux" ] (
+        system:
+        let
+          u = mkUboot system;
+        in
+        nixpkgs.lib.optionalAttrs (system == arm) drivers
+        // {
           uboot = u;
           boot-image = u.bootImage;
         }
       );
 
       nixosModules = {
-        default = import ./nix/module.nix { inherit (drivers) kernel; mesa = drivers.mesa-ge8320; };
+        default = import ./nix/module.nix {
+          inherit (drivers) kernel;
+          mesa = drivers.mesa-ge8320;
+        };
         development = import ./nix/development.nix;
       };
 
       nixosConfigurations.tb-x606f = nixpkgs.lib.nixosSystem {
-        modules = [ self.nixosModules.default { system.stateVersion = "26.11"; } ];
+        modules = [
+          self.nixosModules.default
+          { system.stateVersion = "26.11"; }
+        ];
       };
     };
 }

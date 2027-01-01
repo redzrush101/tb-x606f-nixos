@@ -1,5 +1,10 @@
 { kernel, mesa }:
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.tb;
   firmware = import ./firmware.nix { pkgs = pkgs.buildPackages; };
@@ -7,7 +12,10 @@ let
   usbService = {
     description = "TB-X606F direct USB CDC-NCM gadget";
     requires = [ "sys-kernel-config.mount" ];
-    after = [ "sys-kernel-config.mount" "systemd-udev-trigger.service" ];
+    after = [
+      "sys-kernel-config.mount"
+      "systemd-udev-trigger.service"
+    ];
     path = [ pkgs.coreutils ];
     serviceConfig = {
       Type = "oneshot";
@@ -22,11 +30,16 @@ let
     rm -rf "$out/conf.d/mt6765-evk"
     cp -r ${./ucm2/conf.d/mt6765-evk} "$out/conf.d/mt6765-evk"
   '';
-in {
+in
+{
   options.tb = {
-    binaryCache.enable = lib.mkEnableOption "the TB-X606F Cachix cache" // { default = true; };
-    firmware.enable = lib.mkEnableOption "private PowerVR and radio firmware";
-    usbNcm.enable = lib.mkEnableOption "the USB CDC-NCM gadget";
+    binaryCache.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to enable the TB-X606F Cachix binary cache for kernel and Mesa packages.";
+    };
+    firmware.enable = lib.mkEnableOption "private PowerVR and MediaTek CONSYS radio firmware";
+    usbNcm.enable = lib.mkEnableOption "the direct USB CDC-NCM gadget in initrd and stage 2";
   };
 
   config = lib.mkMerge [
@@ -47,9 +60,18 @@ in {
       boot = {
         kernelPackages = pkgs.linuxPackagesFor kernel;
         kernelModules = lib.mkDefault [ ];
-        kernelParams = [ "console=tty0" "musb_hdrc.use_dma=0" "panic=10" ];
+        kernelParams = [
+          "console=tty0"
+          "musb_hdrc.use_dma=0"
+          "panic=10"
+        ];
         blacklistedKernelModules = [
-          "stp" "consys-mt6765" "wifi-fullmac" "stp_btif_serdev" "stp_btif" "stp_bt"
+          "stp"
+          "consys-mt6765"
+          "wifi-fullmac"
+          "stp_btif_serdev"
+          "stp_btif"
+          "stp_bt"
         ];
         initrd = {
           includeDefaultModules = lib.mkDefault false;
@@ -59,10 +81,13 @@ in {
             root = "fstab";
             tpm2.enable = lib.mkDefault false;
             storePaths = lib.optional cfg.usbNcm.enable gadget;
-            services.tb-ncm = lib.mkIf cfg.usbNcm.enable (usbService // {
-              wantedBy = [ "initrd.target" ];
-              before = [ "initrd-switch-root.target" ];
-            });
+            services.tb-ncm = lib.mkIf cfg.usbNcm.enable (
+              usbService
+              // {
+                wantedBy = [ "initrd.target" ];
+                before = [ "initrd-switch-root.target" ];
+              }
+            );
           };
         };
         loader = {
@@ -75,40 +100,64 @@ in {
           };
         };
       };
-      systemd.services.tb-ncm = lib.mkIf cfg.usbNcm.enable (usbService // {
-        wantedBy = [ "multi-user.target" ];
-      });
+      systemd.services.tb-ncm = lib.mkIf cfg.usbNcm.enable (
+        usbService
+        // {
+          wantedBy = [ "multi-user.target" ];
+        }
+      );
       fileSystems."/" = {
         device = lib.mkDefault "/dev/disk/by-partuuid/0fbbafa2-4aa9-4490-8983-5329328505fd";
         fsType = lib.mkDefault "ext4";
         options = lib.mkDefault [ "x-systemd.device-timeout=30s" ];
       };
 
-      system.requiredKernelConfig = with config.lib.kernelConfig; map isYes [
-        "BLK_DEV_INITRD" "DEVTMPFS" "EFI_PARTITION" "MMC" "MMC_BLOCK" "MMC_MTK"
-        "EXT4_FS" "CONFIGFS_FS" "USB_GADGET" "USB_MUSB_HDRC" "USB_MUSB_MEDIATEK" "USB_CONFIGFS_NCM"
-        "PSTORE" "PSTORE_RAM" "PSTORE_CONSOLE"
-      ];
-      assertions = map (check: {
-        assertion = check.assertion kernel.config;
-        inherit (check) message;
-      }) (lib.filter (check:
-        # MT6765 has no SMBIOS tables.
-        check.configLine != "CONFIG_DMIID=y"
-      ) config.system.requiredKernelConfig) ++ [
-        {
-          assertion = pkgs.stdenv.hostPlatform.system == "aarch64-linux";
-          message = "TB-X606F requires aarch64-linux.";
-        }
-        {
-          assertion = !(config.fileSystems ? "/boot");
-          message = "Keep /boot on the root filesystem.";
-        }
-        {
-          assertion = config.boot.loader.timeout != null;
-          message = "Set a finite U-Boot menu timeout.";
-        }
-      ];
+      system.requiredKernelConfig =
+        with config.lib.kernelConfig;
+        map isYes [
+          "BLK_DEV_INITRD"
+          "DEVTMPFS"
+          "EFI_PARTITION"
+          "MMC"
+          "MMC_BLOCK"
+          "MMC_MTK"
+          "EXT4_FS"
+          "CONFIGFS_FS"
+          "USB_GADGET"
+          "USB_MUSB_HDRC"
+          "USB_MUSB_MEDIATEK"
+          "USB_CONFIGFS_NCM"
+          "PSTORE"
+          "PSTORE_RAM"
+          "PSTORE_CONSOLE"
+        ];
+      assertions =
+        map
+          (check: {
+            assertion = check.assertion kernel.config;
+            inherit (check) message;
+          })
+          (
+            lib.filter (
+              check:
+              # MT6765 has no SMBIOS tables.
+              check.configLine != "CONFIG_DMIID=y"
+            ) config.system.requiredKernelConfig
+          )
+        ++ [
+          {
+            assertion = pkgs.stdenv.hostPlatform.system == "aarch64-linux";
+            message = "TB-X606F requires aarch64-linux.";
+          }
+          {
+            assertion = !(config.fileSystems ? "/boot");
+            message = "Keep /boot on the root filesystem.";
+          }
+          {
+            assertion = config.boot.loader.timeout != null;
+            message = "Set a finite U-Boot menu timeout.";
+          }
+        ];
     }
     (lib.mkIf cfg.firmware.enable {
       nixpkgs.config.allowUnfreePackages = firmware.names;
@@ -118,7 +167,9 @@ in {
     (lib.mkIf cfg.binaryCache.enable {
       nix.settings = {
         extra-substituters = [ "https://tb-x606f.cachix.org" ];
-        extra-trusted-public-keys = [ "tb-x606f.cachix.org-1:4kMpYOjaGB0X4KmJxr65UhuS9eyLf98xiRAHx99akWg=" ];
+        extra-trusted-public-keys = [
+          "tb-x606f.cachix.org-1:4kMpYOjaGB0X4KmJxr65UhuS9eyLf98xiRAHx99akWg="
+        ];
       };
     })
     (lib.mkIf config.services.desktopManager.phosh.enable {
@@ -134,14 +185,21 @@ in {
       hardware.bluetooth.powerOnBoot = lib.mkDefault false;
     })
     (lib.mkIf (config.networking.networkmanager.enable || config.hardware.bluetooth.enable) {
-      assertions = [{
-        assertion = cfg.firmware.enable;
-        message = "Wi-Fi and Bluetooth require tb.firmware.enable.";
-      }];
+      assertions = [
+        {
+          assertion = cfg.firmware.enable;
+          message = "Wi-Fi and Bluetooth require tb.firmware.enable.";
+        }
+      ];
       # Load manually; a firmware hang can trigger the watchdog.
       systemd.services.tb-radios = {
         description = "Start the tablet Wi-Fi firmware before the Bluetooth transport";
-        path = [ pkgs.coreutils pkgs.gnugrep pkgs.kmod config.systemd.package ];
+        path = [
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.kmod
+          config.systemd.package
+        ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
