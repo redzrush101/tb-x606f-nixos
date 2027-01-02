@@ -84,6 +84,14 @@ lib.makeOverridable (
           name = "tb-x606f-external-firmware";
           patch = ./kernel-external-firmware.patch;
         }
+        {
+          name = "tb-x606f-cold-display-bindings";
+          patch = ./kernel-cold-display-bindings.patch;
+        }
+        {
+          name = "tb-x606f-cold-display";
+          patch = ./kernel-cold-display.patch;
+        }
       ]
       ++ kernelPatches;
       extraMakeFlags = flags;

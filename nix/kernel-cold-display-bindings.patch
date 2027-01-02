@@ -1,0 +1,52 @@
+diff --git a/Documentation/devicetree/bindings/display/panel/lenovo,tb-x606f-ft8201-panel.yaml b/Documentation/devicetree/bindings/display/panel/lenovo,tb-x606f-ft8201-panel.yaml
+index 8d03047..2d8b027 100644
+--- a/Documentation/devicetree/bindings/display/panel/lenovo,tb-x606f-ft8201-panel.yaml
++++ b/Documentation/devicetree/bindings/display/panel/lenovo,tb-x606f-ft8201-panel.yaml
+@@ -13,10 +13,6 @@ description: |
+   The FT8201 video-mode panel fitted to the Lenovo Tab M10 FHD Plus
+   (TB-X606F), driven over four MIPI-DSI lanes in RGB888 sync-pulse mode.
+ 
+-  The positive and negative panel bias rails are owned by the firmware
+-  (OCP2131 GPIOs 167 and 168).  Linux must preserve their existing voltage
+-  registers and must not expose or invent regulator supplies for them.
+-
+ allOf:
+   - $ref: panel-common.yaml#
+ 
+@@ -27,6 +23,12 @@ properties:
+   reg:
+     maxItems: 1
+ 
++  avdd-supply:
++    description: Positive panel bias supply.
++
++  avee-supply:
++    description: Negative panel bias supply.
++
+   backlight: true
+   reset-gpios: true
+   port: true
+diff --git a/Documentation/devicetree/bindings/leds/backlight/sgmicro,sgm37604a.yaml b/Documentation/devicetree/bindings/leds/backlight/sgmicro,sgm37604a.yaml
+index 05bbe6d..5458817 100644
+--- a/Documentation/devicetree/bindings/leds/backlight/sgmicro,sgm37604a.yaml
++++ b/Documentation/devicetree/bindings/leds/backlight/sgmicro,sgm37604a.yaml
+@@ -14,6 +14,9 @@ description: |
+   parallel LED strings.  It is controlled through the enable, mode,
+   brightness and maximum-current registers at I2C address 0x36.
+ 
++allOf:
++  - $ref: common.yaml#
++
+ properties:
+   compatible:
+     const: sgmicro,sgm37604a
+@@ -25,6 +28,9 @@ properties:
+     description: GPIO connected to the device HWEN pin.
+     maxItems: 1
+ 
++  default-brightness:
++    maximum: 4095
++
+ required:
+   - compatible
+   - reg

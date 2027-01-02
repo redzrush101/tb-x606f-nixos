@@ -1,0 +1,133 @@
+diff --git a/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts b/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts
+index de36815..085ae55 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6765-lenovo-tab-m10-fhd-plus.dts
+@@ -1100,6 +1100,8 @@
+ 		compatible = "lenovo,tb-x606f-ft8201-panel";
+ 		reg = <0>;
+ 		backlight = <&sgm37604a>;
++		avdd-supply = <&lcd_avdd>;
++		avee-supply = <&lcd_avee>;
+ 		reset-gpios = <&pio 45 GPIO_ACTIVE_LOW>;
+ 
+ 		port {
+@@ -1281,6 +1283,7 @@
+ 			regulator-max-microvolt = <6000000>;
+ 			regulator-boot-on;
+ 			regulator-always-on;
++			regulator-enable-ramp-delay = <2000>;
+ 			enable-gpios = <&pio 167 GPIO_ACTIVE_HIGH>;
+ 		};
+ 
+@@ -1290,6 +1293,7 @@
+ 			regulator-max-microvolt = <6000000>;
+ 			regulator-boot-on;
+ 			regulator-always-on;
++			regulator-enable-ramp-delay = <5000>;
+ 			enable-gpios = <&pio 168 GPIO_ACTIVE_HIGH>;
+ 		};
+ 	};
+@@ -1298,6 +1302,7 @@
+ 		compatible = "sgmicro,sgm37604a";
+ 		reg = <0x36>;
+ 		enable-gpios = <&pio 154 GPIO_ACTIVE_HIGH>;
++		default-brightness = <1024>;
+ 	};
+ 
+ 	wusb3801: typec@60 {
+diff --git a/drivers/gpu/drm/panel/panel-lenovo-tb-x606f-ft8201.c b/drivers/gpu/drm/panel/panel-lenovo-tb-x606f-ft8201.c
+index 9987e36..40a103a 100644
+--- a/drivers/gpu/drm/panel/panel-lenovo-tb-x606f-ft8201.c
++++ b/drivers/gpu/drm/panel/panel-lenovo-tb-x606f-ft8201.c
+@@ -2,15 +2,14 @@
+ /*
+  * Lenovo TB-X606F FT8201 1200x1920 MIPI-DSI panel
+  *
+- * Derived from the vendor panel_mipi_ft8201_video_1200p reference.  The
+- * positive/negative panel bias (OCP2131 GPIOs 167/168) and its voltage
+- * registers are firmware-owned and are deliberately not modelled here.
++ * Derived from the vendor panel_mipi_ft8201_video_1200p reference.
+  */
+ 
+ #include <linux/delay.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/regulator/consumer.h>
+ 
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
+@@ -216,6 +215,14 @@ static int lenovo_tb_x606f_panel_probe(struct mipi_dsi_device *dsi)
+ 		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
+ 				     "failed to get panel reset GPIO\n");
+ 
++	/* Older device trees have no supply phandles and rely on LK. */
++	ret = devm_regulator_get_enable_optional(dev, "avdd");
++	if (ret && ret != -ENODEV)
++		return dev_err_probe(dev, ret, "failed to enable AVDD\n");
++	ret = devm_regulator_get_enable_optional(dev, "avee");
++	if (ret && ret != -ENODEV)
++		return dev_err_probe(dev, ret, "failed to enable AVEE\n");
++
+ 	ctx->dsi = dsi;
+ 	mipi_dsi_set_drvdata(dsi, ctx);
+ 
+diff --git a/drivers/regulator/tps65132-regulator.c b/drivers/regulator/tps65132-regulator.c
+index 42388a1..179b2fb 100644
+--- a/drivers/regulator/tps65132-regulator.c
++++ b/drivers/regulator/tps65132-regulator.c
+@@ -66,7 +66,9 @@ static int tps65132_regulator_enable(struct regulator_dev *rdev)
+ 	int ret;
+ 
+ 	if (!IS_ERR(rpdata->en_gpiod)) {
+-		gpiod_set_value_cansleep(rpdata->en_gpiod, 1);
++		ret = gpiod_direction_output(rpdata->en_gpiod, 1);
++		if (ret)
++			return ret;
+ 		rpdata->ena_gpio_state = 1;
+ 	}
+ 
+@@ -89,9 +91,12 @@ static int tps65132_regulator_disable(struct regulator_dev *rdev)
+ 	struct tps65132_regulator *tps = rdev_get_drvdata(rdev);
+ 	int id = rdev_get_id(rdev);
+ 	struct tps65132_reg_pdata *rpdata = &tps->reg_pdata[id];
++	int ret;
+ 
+ 	if (!IS_ERR(rpdata->en_gpiod)) {
+-		gpiod_set_value_cansleep(rpdata->en_gpiod, 0);
++		ret = gpiod_direction_output(rpdata->en_gpiod, 0);
++		if (ret)
++			return ret;
+ 		rpdata->ena_gpio_state = 0;
+ 	}
+ 
+diff --git a/drivers/video/backlight/sgm37604a.c b/drivers/video/backlight/sgm37604a.c
+index c24bc82..2e66902 100644
+--- a/drivers/video/backlight/sgm37604a.c
++++ b/drivers/video/backlight/sgm37604a.c
+@@ -15,6 +15,7 @@
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/module.h>
++#include <linux/property.h>
+ #include <linux/regmap.h>
+ 
+ #define SGM37604A_REG_ENABLE		0x10
+@@ -239,6 +240,7 @@ static int sgm37604a_probe(struct i2c_client *client)
+ 	};
+ 	struct sgm37604a *priv;
+ 	unsigned int enable, lsb, msb;
++	u32 brightness = 0;
+ 	int active, ret;
+ 
+ 	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+@@ -290,7 +292,8 @@ static int sgm37604a_probe(struct i2c_client *client)
+ 					     "failed to drive enable GPIO low\n");
+ 
+ 		priv->sink_mask = SGM37604A_POR_SINK_MASK;
+-		props.brightness = 0;
++		device_property_read_u32(dev, "default-brightness", &brightness);
++		props.brightness = min(brightness, SGM37604A_MAX_BRIGHTNESS);
+ 	}
+ 
+ 	bd = devm_backlight_device_register(dev, "sgm37604a", dev, priv,
