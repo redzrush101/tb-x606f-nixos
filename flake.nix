@@ -52,6 +52,9 @@
           u = mkUboot system;
         in
         nixpkgs.lib.optionalAttrs (system == arm) drivers
+        // nixpkgs.lib.optionalAttrs (system == arm) {
+          direct-boot-sd-image = self.nixosConfigurations.tb-x606f-sd.config.system.build.sdImage;
+        }
         // {
           uboot = u;
           boot-image = u.bootImage;
@@ -66,11 +69,20 @@
         development = import ./nix/development.nix;
       };
 
-      nixosConfigurations.tb-x606f = nixpkgs.lib.nixosSystem {
-        modules = [
-          self.nixosModules.default
-          { system.stateVersion = "26.11"; }
-        ];
+      nixosConfigurations = {
+        tb-x606f = nixpkgs.lib.nixosSystem {
+          modules = [
+            self.nixosModules.default
+            { system.stateVersion = "26.11"; }
+          ];
+        };
+        tb-x606f-sd = nixpkgs.lib.nixosSystem {
+          modules = [
+            self.nixosModules.default
+            "${nixpkgs}/nixos/modules/installer/sd-card/sd-image.nix"
+            ./nix/direct-boot-sd.nix
+          ];
+        };
       };
     };
 }
