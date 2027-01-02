@@ -16,11 +16,11 @@
     "mesa": {
       "flake": false,
       "locked": {
-        "lastModified": 1798786559,
-        "narHash": "sha256-jbBhnydVuItmAVNKwAb7x8aPRGbnYM656rZWpetBcnM=",
+        "lastModified": 1798855777,
+        "narHash": "sha256-Rzoq4DSuHxfjI+iPhP8NuRhv/8+YNNR9fRZDTaiE5Ao=",
         "owner": "redzrush101",
         "repo": "mesa-tb-x606f",
-        "rev": "4461946b58a9eb1bad604b4ad364848d5ba7d57f",
+        "rev": "7f689634edded5152619b8cf888b7f4f345d4ca3",
         "type": "github"
       },
       "original": {
