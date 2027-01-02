@@ -6,7 +6,7 @@ let
       *" systemd.unit="*) exit 0 ;;
     esac
     case " $cmdline " in
-      *" tb_x606f.charger=1 "*)
+      *" androidboot.mode=charger "*)
         # The early generator directory takes precedence over NixOS's default.target.
         ${pkgs.coreutils}/bin/ln -s /etc/systemd/system/tb-charge.target "$2/default.target"
         ;;
@@ -43,7 +43,7 @@ in
   services.tb-charge-watch = {
     description = "Power off when the charging cable is removed";
     wantedBy = [ "tb-charge.target" ];
-    unitConfig.ConditionKernelCommandLine = "tb_x606f.charger=1";
+    unitConfig.ConditionKernelCommandLine = "androidboot.mode=charger";
     serviceConfig.ExecStart = watchInput;
   };
 }
