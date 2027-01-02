@@ -57,17 +57,17 @@
     "uboot": {
       "flake": false,
       "locked": {
-        "lastModified": 1798805835,
-        "narHash": "sha256-X1gVx2oEt8DIf4y8+sgk6jcdtTvfTD7Zh5SWui3B1bQ=",
+        "lastModified": 1798888704,
+        "narHash": "sha256-ukLdFeUQhOu9duOKZKr8g53nWOEfT1sVRYv/Qr9a1rg=",
         "owner": "Linux-Mainline-on-MT6765",
         "repo": "u-boot-mt6765",
-        "rev": "ca20aed840e239b8692d98aa5352e71d55f75d47",
+        "rev": "779d2659a153849e65e4721753a2e55e654755e6",
         "type": "github"
       },
       "original": {
         "owner": "Linux-Mainline-on-MT6765",
         "repo": "u-boot-mt6765",
-        "rev": "ca20aed840e239b8692d98aa5352e71d55f75d47",
+        "rev": "779d2659a153849e65e4721753a2e55e654755e6",
         "type": "github"
       }
     }

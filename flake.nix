@@ -11,7 +11,7 @@
       flake = false;
     };
     uboot = {
-      url = "github:Linux-Mainline-on-MT6765/u-boot-mt6765/ca20aed840e239b8692d98aa5352e71d55f75d47";
+      url = "github:Linux-Mainline-on-MT6765/u-boot-mt6765/779d2659a153849e65e4721753a2e55e654755e6";
       flake = false;
     };
   };
