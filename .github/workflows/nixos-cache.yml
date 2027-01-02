@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ["kernel^*", "mesa-ge8320", "direct-boot-sd-image"]
+        package: ["kernel^*", "mesa-ge8320"]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     steps:
@@ -44,26 +44,7 @@ jobs:
             cat "$RUNNER_TEMP/tb-x606f-public-paths"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Check and stage the microSD image
-        if: matrix.package == 'direct-boot-sd-image'
-        run: |
-          image=$(< "$RUNNER_TEMP/tb-x606f-public-paths")
-          cp "$image"/sd-image/*.img.zst "$RUNNER_TEMP/"
-          cd "$RUNNER_TEMP"
-          zstd -t ./*.img.zst
-          sha256sum ./*.img.zst | tee image.sha256 >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the microSD image
-        if: matrix.package == 'direct-boot-sd-image'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: tb-x606f-direct-boot-sd
-          path: |
-            ${{ runner.temp }}/*.img.zst
-            ${{ runner.temp }}/image.sha256
-          if-no-files-found: error
-          compression-level: 0
       - name: Publish the closure
-        if: matrix.package != 'direct-boot-sd-image'
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: cachix push tb-x606f < "$RUNNER_TEMP/tb-x606f-public-paths"
