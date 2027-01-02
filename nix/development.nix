@@ -11,7 +11,7 @@ in
   options.tb.dev.sshUser = lib.mkOption {
     type = lib.types.nullOr lib.types.str;
     default = null;
-    description = "Local account allowed to use SSH over direct USB NCM, or null to disable.";
+    description = "User allowed to SSH over usb0, or null to disable.";
   };
 
   config = lib.mkIf (user != null) {

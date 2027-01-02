@@ -17,51 +17,43 @@
   };
 
   outputs =
-    {
-      self,
-      nixpkgs,
-      linux,
-      mesa,
-      uboot,
-    }:
+    { self, nixpkgs, ... }@inputs:
     let
-      arm = "aarch64-linux";
-      armPkgs = nixpkgs.legacyPackages.${arm};
-      drivers = {
-        kernel = import ./nix/source-kernel.nix {
-          pkgs = armPkgs;
-          src = linux;
-        };
-        mesa-ge8320 = import ./nix/mesa.nix {
-          pkgs = armPkgs;
-          src = mesa;
-        };
+      armPkgs = nixpkgs.legacyPackages.aarch64-linux;
+      kernel = import ./nix/kernel.nix {
+        pkgs = armPkgs;
+        src = inputs.linux;
+      };
+      mesa = import ./nix/mesa.nix {
+        pkgs = armPkgs;
+        src = inputs.mesa;
       };
       mkUboot =
         system:
         import ./nix/uboot.nix {
           pkgs = nixpkgs.legacyPackages.${system};
-          src = uboot;
-          inherit (drivers) kernel;
+          src = inputs.uboot;
+          inherit kernel;
         };
     in
     {
-      packages = nixpkgs.lib.genAttrs [ arm "x86_64-linux" ] (
+      packages = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" ] (
         system:
         let
-          u = mkUboot system;
+          uboot = mkUboot system;
         in
-        nixpkgs.lib.optionalAttrs (system == arm) drivers
+        nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
+          inherit kernel mesa;
+        }
         // {
-          uboot = u;
-          boot-image = u.bootImage;
+          inherit uboot;
+          boot-image = uboot.bootImage;
         }
       );
 
       nixosModules = {
         default = import ./nix/module.nix {
-          inherit (drivers) kernel;
-          mesa = drivers.mesa-ge8320;
+          inherit kernel mesa;
         };
         development = import ./nix/development.nix;
       };

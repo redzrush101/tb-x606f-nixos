@@ -41,8 +41,10 @@ nix-store --add-fixed sha256 /path/to/rogue_22.87.104.18_v1.fw
 
 Set `tb.firmware.enable = true`. With NetworkManager or Bluetooth enabled, load the radios manually with `sudo systemctl start tb-radios`.
 
-## Updating and building
+## Packages and updating
 
+- `kernel`, `mesa`, `uboot`, `boot-image` (`aarch64-linux`); `uboot`, `boot-image` (`x86_64-linux`).
 - System: `sudo nixos-rebuild boot --flake .#tablet` (writes `/boot/extlinux/extlinux.conf`).
 - Mesa: `nix flake update mesa`.
 - U-Boot: `nix build .#boot-image` produces `result/boot.img` and `result/board.dtb`. Reflash `boot` only when U-Boot or the device tree changes, and keep a known-good backup for recovery.
+- CI: GitHub Actions builds and pushes `kernel` (all outputs) and `mesa` to `tb-x606f.cachix.org` on pushes to `main` touching flake, kernel, Mesa, or workflow files, and on manual dispatch.

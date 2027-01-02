@@ -39,7 +39,7 @@ in
       description = "Whether to enable the tb-x606f.cachix.org binary cache.";
     };
     firmware.enable = lib.mkEnableOption "private PowerVR and MediaTek CONSYS radio firmware";
-    usbNcm.enable = lib.mkEnableOption "the direct USB CDC-NCM gadget in initrd and stage 2";
+    usbNcm.enable = lib.mkEnableOption "the USB CDC-NCM gadget in initrd and stage 2";
   };
 
   config = lib.mkMerge [
@@ -185,7 +185,6 @@ in
       # Stevia uses the Wayland IBus frontend.
       i18n.inputMethod.enableGtk3 = lib.mkDefault false;
       # Stevia 0.59 requires ext-data-control-v1, which Phoc 0.54 lacks.
-      # Squeekboard only needs the older globals Phoc 0.54 provides.
       systemd.user.services."mobi.phosh.OSK" = {
         description = "Squeekboard on-screen keyboard";
         after = [ "gnome-session-initialized.target" ];
