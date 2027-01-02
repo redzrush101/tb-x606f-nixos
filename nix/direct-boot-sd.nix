@@ -7,6 +7,7 @@
   imports = [ ./development.nix ];
 
   system.stateVersion = "26.11";
+  documentation.enable = false;
   networking.hostName = "tb-x606f-sd";
   tb.directBoot.enable = true;
   tb.dev.sshUser = "tb";
