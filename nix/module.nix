@@ -40,6 +40,7 @@ in
     };
     firmware.enable = lib.mkEnableOption "private PowerVR and MediaTek CONSYS radio firmware";
     usbNcm.enable = lib.mkEnableOption "the direct USB CDC-NCM gadget in initrd and stage 2";
+    directBoot.enable = lib.mkEnableOption "boot from U-Boot in the lk partition without Little Kernel";
   };
 
   config = lib.mkMerge [
@@ -95,7 +96,7 @@ in
           timeout = lib.mkDefault 0; # Serial noise can interrupt the menu.
           generic-extlinux-compatible = {
             enable = true;
-            useGenerationDeviceTree = false; # Pass the runtime FDT from LK.
+            useGenerationDeviceTree = cfg.directBoot.enable;
             configurationLimit = lib.mkDefault 5;
           };
         };
@@ -167,6 +168,13 @@ in
           }
         ];
     }
+    (lib.mkIf cfg.directBoot.enable {
+      hardware.deviceTree = {
+        enable = true;
+        name = "mediatek/mt6765-lenovo-tab-m10-fhd-plus.dtb";
+      };
+      systemd = import ./direct-boot-charging.nix { inherit pkgs; };
+    })
     (lib.mkIf cfg.firmware.enable {
       nixpkgs.config.allowUnfreePackages = firmware.names;
       hardware.firmware = [ firmware.package ];
