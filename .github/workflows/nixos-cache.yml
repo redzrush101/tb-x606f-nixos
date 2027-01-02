@@ -11,11 +11,6 @@ on:
       - 'nix/mesa.nix'
       - '.github/workflows/nixos-cache.yml'
   workflow_dispatch:
-    inputs:
-      mesa_rev:
-        description: 'Optional Mesa commit id (40 hex) to build as mesa-ge8320'
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -26,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ github.event_name == 'workflow_dispatch' && inputs.mesa_rev && fromJSON('["mesa-ge8320"]') || fromJSON('["kernel^*", "mesa-ge8320"]') }}
+        package: ["kernel^*", "mesa-ge8320"]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     steps:
@@ -38,43 +33,18 @@ jobs:
         with:
           name: tb-x606f
           skipPush: true
-      - name: Validate Mesa revision
-        if: github.event_name == 'workflow_dispatch' && inputs.mesa_rev
-        env:
-          MESA_REV: ${{ inputs.mesa_rev }}
-        run: |
-          if ! printf '%s\n' "$MESA_REV" | grep -Eq '^[0-9a-fA-F]{40}$'; then
-            echo "mesa_rev must be a 40-hex commit id" >&2
-            exit 1
-          fi
       - name: Build ${{ matrix.package }}
         env:
           INSTALLABLE: .#${{ matrix.package }}
-          MESA_REV: ${{ inputs.mesa_rev }}
         run: |
-          if [ -n "$MESA_REV" ]; then
-            nix build --no-link --no-write-lock-file --print-build-logs --print-out-paths \
-              "$INSTALLABLE" \
-              --override-input mesa "github:redzrush101/mesa-tb-x606f/$MESA_REV" \
-              > "$RUNNER_TEMP/tb-x606f-public-paths"
-          else
-            nix build --no-link --no-write-lock-file --print-build-logs --print-out-paths \
-              "$INSTALLABLE" > "$RUNNER_TEMP/tb-x606f-public-paths"
-          fi
-      - name: Summarize Mesa build
-        if: github.event_name == 'workflow_dispatch' && inputs.mesa_rev
-        env:
-          MESA_REV: ${{ inputs.mesa_rev }}
-        run: |
+          nix build --no-link --no-write-lock-file --print-build-logs --print-out-paths \
+            "$INSTALLABLE" > "$RUNNER_TEMP/tb-x606f-public-paths"
           {
-            echo "### mesa-ge8320 at \`$MESA_REV\`"
-            echo
             echo '```'
             cat "$RUNNER_TEMP/tb-x606f-public-paths"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the closure
-        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: cachix push tb-x606f < "$RUNNER_TEMP/tb-x606f-public-paths"
