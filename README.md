@@ -1,39 +1,48 @@
-# Lenovo TB-X606F on NixOS
+# tb-x606f-nixos
 
-NixOS flake for the Lenovo Tab M10 FHD Plus (TB-X606F) with U-Boot extlinux, PowerVR GE8320 Mesa, and a tablet kernel. Root defaults to eMMC `userdata`; the flake never formats disks.
+NixOS support for the Lenovo Tab M10 FHD Plus (TB-X606F): kernel, PowerVR GE8320 Mesa, U-Boot extlinux boot, and a board module.
+
+## Usage
 
 ```nix
 {
   inputs.tb-x606f.url = "github:redzrush101/tb-x606f-nixos";
+
   outputs = { tb-x606f, ... }: {
     nixosConfigurations.tablet = tb-x606f.inputs.nixpkgs.lib.nixosSystem {
-      modules = [ tb-x606f.nixosModules.default ./tablet.nix ];
+      modules = [
+        tb-x606f.nixosModules.default
+        ./tablet.nix
+      ];
     };
   };
 }
 ```
 
-Use stock NixOS options in `tablet.nix` for `system.stateVersion`, users, SSH keys, `services.desktopManager.phosh`, `services.pipewire`, `networking.networkmanager`, and `hardware.bluetooth` (the board module wires the tablet's Phosh defaults, ALSA UCM2 profile, and manual `tb-radios` unit automatically). For SSH over direct USB NCM (`172.16.42.1`), also import `nixosModules.development` and set `tb.dev.sshUser`.
+Root defaults to the eMMC `userdata` partition. Configure users, SSH, `system.stateVersion`, Phosh, PipeWire, NetworkManager, and Bluetooth with standard NixOS options in `tablet.nix`. When enabled, the module configures Phosh for Phoc 0.54 (Squeekboard), installs the MT6765 ALSA UCM2 profile, and adds a manual `tb-radios` service for Wi-Fi and Bluetooth.
 
-## Binary cache and updates
+For development over USB CDC-NCM (`172.16.42.1`), also import `nixosModules.development` and set `tb.dev.sshUser`. It enables key-only SSH, zram, `earlyoom`, graphics benchmarks, and disables sleep.
 
-The module enables `tb-x606f.cachix.org` by default (`tb.binaryCache.enable`) for the ARM64 kernel and Mesa. Update Mesa with `nix flake update mesa`.
+## Options
 
-## Private firmware
+- `tb.binaryCache.enable` (default `true`): use `tb-x606f.cachix.org` for kernel and Mesa builds.
+- `tb.firmware.enable` (default `false`): install the private GPU and radio firmware.
+- `tb.usbNcm.enable` (default `false`): bring up the USB CDC-NCM gadget in initrd and stage 2.
+- `tb.dev.sshUser` (default `null`, `development` module): user allowed to SSH over `usb0`.
 
-GPU acceleration and radios need 6 private firmware files listed with their SHA-256 hashes in [`nix/firmware.sha256`](nix/firmware.sha256): the 5 MediaTek CONSYS files from the stock vendor image and the Linux PowerVR `rogue_22.87.104.18_v1.fw` blob (not Android's `rgx.fw`).
+## Firmware
 
-Add each file once to the build machine's Nix store (they are never copied into Git or pushed to public caches):
+The GPU and radios require the six files listed in [`nix/firmware.sha256`](nix/firmware.sha256): five MediaTek CONSYS files from the stock vendor image and Linux's `rogue_22.87.104.18_v1.fw` (not Android's `rgx.fw`). Add each to the builder's Nix store:
 
 ```sh
 nix-store --add-fixed sha256 /path/to/rogue_22.87.104.18_v1.fw
-# Repeat for the 5 files under mediatek/consys/ in nix/firmware.sha256
+# repeat for the five mediatek/consys/ files in nix/firmware.sha256
 ```
 
-Then set `tb.firmware.enable = true`. With NetworkManager or Bluetooth enabled, start radios manually via `sudo systemctl start tb-radios`.
+Set `tb.firmware.enable = true`. With NetworkManager or Bluetooth enabled, load the radios manually with `sudo systemctl start tb-radios`.
 
-## Deploy and U-Boot
+## Updating and building
 
-On the tablet, run `sudo nixos-rebuild boot --flake .#tablet` and reboot. NixOS writes `/boot/extlinux/extlinux.conf`.
-
-`nix build .#boot-image` builds `result/boot.img` (U-Boot wrapped for LK). Rebuild and reflash `boot` only when U-Boot or the kernel device tree changes; keep a working backup image for USB recovery.
+- System: `sudo nixos-rebuild boot --flake .#tablet` (writes `/boot/extlinux/extlinux.conf`).
+- Mesa: `nix flake update mesa`.
+- U-Boot: `nix build .#boot-image` produces `result/boot.img` and `result/board.dtb`. Reflash `boot` only when U-Boot or the device tree changes, and keep a known-good backup for recovery.

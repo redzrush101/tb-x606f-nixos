@@ -36,7 +36,7 @@ in
     binaryCache.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Whether to enable the TB-X606F Cachix binary cache for kernel and Mesa packages.";
+      description = "Whether to enable the tb-x606f.cachix.org binary cache.";
     };
     firmware.enable = lib.mkEnableOption "private PowerVR and MediaTek CONSYS radio firmware";
     usbNcm.enable = lib.mkEnableOption "the direct USB CDC-NCM gadget in initrd and stage 2";

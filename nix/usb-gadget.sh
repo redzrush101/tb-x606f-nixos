@@ -1,7 +1,7 @@
-# Sourced by the Nix-generated script. No secrets, DHCP, routing, or shell on USB.
+# Configure a USB CDC-NCM gadget on the tablet's single UDC.
 set -eu
 G=/sys/kernel/config/usb_gadget/tb-nixos
-# MUSB may register after the systemd uevent trigger returns. Bound the wait.
+# MUSB can register after systemd-udev-trigger finishes.
 controller=
 for ((i=0; i<12; i++)); do
     set -- /sys/class/udc/*

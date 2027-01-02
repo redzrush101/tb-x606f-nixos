@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Decompiled from config/lenovo-tb-x606f-lk.dtbo (device-lenovo-tb-x606f 1-r5).
+// Decompiled from lk.dtbo in postmarketOS device-lenovo-tb-x606f (1-r5).
 /dts-v1/;
 
 / {

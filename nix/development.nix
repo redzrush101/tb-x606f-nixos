@@ -64,8 +64,7 @@ in
       networkmanager.unmanaged = [ "interface-name:usb0" ];
     };
     systemd = {
-      # Keep the USB-only dev link available even to an already-running desktop
-      # that has not reloaded the locked dconf settings.
+      # Also block sleep if a running session has not reloaded dconf.
       targets = {
         sleep.enable = false;
         suspend.enable = false;
