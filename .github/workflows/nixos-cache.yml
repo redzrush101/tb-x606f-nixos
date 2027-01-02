@@ -16,10 +16,6 @@ on:
         description: 'Optional Mesa commit id (40 hex) to build as mesa-ge8320'
         required: false
         type: string
-      direct_boot:
-        description: 'Build the TB-X606F direct-boot microSD image instead'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -30,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ inputs.direct_boot && fromJSON('["direct-boot-sd-image"]') || inputs.mesa_rev && fromJSON('["mesa-ge8320"]') || fromJSON('["kernel^*", "mesa-ge8320"]') }}
+        package: ${{ inputs.mesa_rev && fromJSON('["mesa-ge8320"]') || fromJSON('["kernel^*", "mesa-ge8320", "direct-boot-sd-image"]') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     steps:
@@ -43,7 +39,7 @@ jobs:
           name: tb-x606f
           skipPush: true
       - name: Validate Mesa revision
-        if: inputs.mesa_rev && !inputs.direct_boot
+        if: inputs.mesa_rev
         env:
           MESA_REV: ${{ inputs.mesa_rev }}
         run: |
@@ -54,7 +50,7 @@ jobs:
       - name: Build ${{ matrix.package }}
         env:
           INSTALLABLE: .#${{ matrix.package }}
-          MESA_REV: ${{ !inputs.direct_boot && inputs.mesa_rev || '' }}
+          MESA_REV: ${{ inputs.mesa_rev }}
         run: |
           if [ -n "$MESA_REV" ]; then
             nix build --no-link --no-write-lock-file --print-build-logs --print-out-paths \
@@ -66,7 +62,7 @@ jobs:
               "$INSTALLABLE" > "$RUNNER_TEMP/tb-x606f-public-paths"
           fi
       - name: Summarize Mesa build
-        if: inputs.mesa_rev && !inputs.direct_boot
+        if: inputs.mesa_rev
         env:
           MESA_REV: ${{ inputs.mesa_rev }}
         run: |
@@ -78,7 +74,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Check and stage the microSD image
-        if: inputs.direct_boot
+        if: matrix.package == 'direct-boot-sd-image'
         run: |
           image=$(< "$RUNNER_TEMP/tb-x606f-public-paths")
           cp "$image"/sd-image/*.img.zst "$RUNNER_TEMP/"
@@ -86,7 +82,7 @@ jobs:
           zstd -t ./*.img.zst
           sha256sum ./*.img.zst | tee image.sha256 >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the microSD image
-        if: inputs.direct_boot
+        if: matrix.package == 'direct-boot-sd-image'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tb-x606f-direct-boot-sd
@@ -96,7 +92,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       - name: Publish the closure
-        if: ${{ !inputs.direct_boot && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: ${{ matrix.package != 'direct-boot-sd-image' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: cachix push tb-x606f < "$RUNNER_TEMP/tb-x606f-public-paths"
